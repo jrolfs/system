@@ -23,7 +23,7 @@ Item {
         { id: "logout",   label: "Log Out",   icon: "logout",  confirm: true  },
         { id: "reboot",   label: "Reboot",    icon: "restart", confirm: true  },
         { id: "poweroff", label: "Power Off", icon: "power",   confirm: true  }
-    ]
+    ].filter(action => !Config.remoteSession || action.id === "logout")
     property int index: 0
     property string armed: ""
     onIndexChanged: armed = ""
@@ -31,6 +31,8 @@ Item {
     function close() { GlobalState.logoutOpen = false; }
 
     function execute(id) {
+        if (Config.remoteSession && id !== "logout")
+            return;
         // The session runs under uwsm, and exiting Hyprland directly would skip its
         // shutdown: graphical-session.target and every app unit started in it would stay
         // up with nothing to draw on. `uwsm stop` takes them down in order, Hyprland last.

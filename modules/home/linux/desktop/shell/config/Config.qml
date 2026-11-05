@@ -10,6 +10,8 @@ import "CcLayout.js" as CcLayout
 Singleton {
     id: root
 
+    readonly property bool remoteSession: Quickshell.env("QUICKSHELL_REMOTE_SESSION") === "1"
+
     // ── bar / island shape ──
     property alias barHeight: adapter.barHeight
     // ── glass (see Theme.qml) ──

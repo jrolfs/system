@@ -11,7 +11,7 @@
 # No running check in front of the call, as hyprlock needed: the shell's lock
 # is idempotent, and with the shell down there is nothing to answer it anyway.
 
-lib.mkIf (osConfig.desktop.enable or false) {
+lib.mkIf ((osConfig.desktop.enable or false) && !config.desktop.remote) {
   services.hypridle = {
     enable = true;
     settings.general = {

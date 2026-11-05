@@ -50,7 +50,8 @@ let
     nativeBuildInputs = [ pkgs.makeWrapper ];
     postBuild = ''
       for program in $out/bin/*; do
-        wrapProgram "$program" \
+          wrapProgram "$program" \
+            --set QUICKSHELL_REMOTE_SESSION ${if config.desktop.remote then "1" else "0"} \
           --prefix PATH : ${runtimePath} \
           --unset QT_QPA_PLATFORMTHEME \
           --unset QT_STYLE_OVERRIDE

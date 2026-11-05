@@ -53,7 +53,7 @@ Singleton {
     // every monitor hotplug, 'cause i2c bus numbers shift on replug and a freshly connected
     // external isn't in the map until we look again. Debounced, since a replug fires
     // screensChanged a few times in a row and ddcutil detect is dog slow.
-    function detectDdc() { if (!ddcDetect.running) ddcDetect.running = true; }
+    function detectDdc() { if (!Config.remoteSession && !ddcDetect.running) ddcDetect.running = true; }
     Component.onCompleted: detectDdc()
     Connections {
         target: Quickshell
@@ -62,7 +62,7 @@ Singleton {
     Timer {
         id: redetect
         interval: 1000   // give the new monitor's i2c bus a beat to come up before we look
-        onTriggered: { if (ddcDetect.running) restart(); else ddcDetect.running = true; }
+        onTriggered: { if (ddcDetect.running) restart(); else root.detectDdc(); }
     }
 
     Process {

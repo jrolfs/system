@@ -1,4 +1,4 @@
-{ lib, pkgs, osConfig, ... }:
+{ config, lib, pkgs, osConfig, ... }:
 
 # Turns kanata's Mac-style ⌘ → Ctrl layer on for the Hyprland session, except
 # while kitty is focused, and off again when the session ends so the text
@@ -17,7 +17,7 @@ let
   command = arguments:
     lib.escapeShellArgs ([ (lib.getExe hypr-kanata-layers) (toString osConfig.keyboard.port) ] ++ arguments);
 in
-lib.mkIf ((osConfig.desktop.enable or false) && (osConfig.keyboard.enable or false)) {
+lib.mkIf ((osConfig.desktop.enable or false) && (osConfig.keyboard.enable or false) && !config.desktop.remote) {
   systemd.user.services.hypr-kanata-layers = {
     Unit = {
       Description = "Switch kanata layers with Hyprland's focused window";

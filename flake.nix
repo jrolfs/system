@@ -161,8 +161,11 @@
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
             home-manager.extraSpecialArgs = { inherit inputs hostname userName; };
-            home-manager.users.${userName} = import ./modules/home/shared;
-            home-manager.sharedModules = [ ./modules/home/linux ];
+            home-manager.users.${userName}.imports = [
+              ./modules/home/shared
+              ./modules/home/linux
+            ];
+            home-manager.sharedModules = [ ./modules/home/linux/desktop ];
           }
         ];
       };

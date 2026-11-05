@@ -36,6 +36,10 @@ Singleton {
     function shotFor(name) { return shots[name] ?? ""; }
 
     function lock() {
+        // The VNC account has no Unix login password. Locking it would create a
+        // session nobody can unlock; reconnecting already requires VNC authentication.
+        if (Config.remoteSession)
+            return;
         if (locked)
             return;
         errorMsg = "";

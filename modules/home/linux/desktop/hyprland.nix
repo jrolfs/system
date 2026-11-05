@@ -61,7 +61,7 @@ lib.mkIf (osConfig.desktop.enable or false) {
       -- drawn with 4K sharpness. At 1x everything was a quarter of the size it
       -- needed to be from across the room. Anything else plugged in gets
       -- Hyprland's own guess.
-      hl.monitor({ output = "HDMI-A-1", mode = "preferred", position = "auto", scale = 2 })
+      ${lib.optionalString (!config.desktop.remote) ''hl.monitor({ output = "HDMI-A-1", mode = "preferred", position = "auto", scale = 2 })''}
       hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
 
       hl.config({
@@ -171,7 +171,7 @@ lib.mkIf (osConfig.desktop.enable or false) {
       -- Ctrl+Q before Hyprland sees it. This goes through logind rather than
       -- straight to the shell so that every lock, this one and suspend's
       -- alike, takes the one path through hypridle (lock.nix).
-      hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("loginctl lock-session"), about("Shell", "Lock"))
+      ${lib.optionalString (!config.desktop.remote) ''hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("loginctl lock-session"), about("Shell", "Lock"))''}
 
       -- Screenshots ------------------------------------------------------------
 
