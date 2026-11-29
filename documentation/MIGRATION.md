@@ -195,7 +195,7 @@ MIGRATION.md
   `:mksession!` rewrites the file it was loaded from, and `sessions/` is the one
   part of the config tree that isn't linked to the clone, so a session there
   would have nowhere to land. The neovim repo's own `sessions/dot--neovim.vim`
-  is no longer linked anywhere and can go next time that repo is touched.
+  was no longer linked anywhere and has since been deleted.
 
   Two files left alone because nothing reads them, both still on castle paths:
   `kitty/sessions/startup.conf` (a superseded copy of the whole multi-window
