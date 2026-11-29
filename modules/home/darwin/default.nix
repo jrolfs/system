@@ -66,6 +66,7 @@ let
 in
 {
   imports = [
+    ./attic.nix
     ./browsers.nix
     ./icloud.nix
     ./raycast.nix

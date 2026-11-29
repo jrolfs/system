@@ -205,7 +205,8 @@ let
         fi
 
       ${cfg.beforeSwitch}
-        ${cfg.switch} --flake "$tree#${hostname}" --show-trace "''${rest[@]}"
+        ${cfg.switch} --flake "$tree#${hostname}" --show-trace "''${rest[@]}" || return
+      ${cfg.afterSwitch}
       }
 
       main "$@"
@@ -248,6 +249,12 @@ in
       type = types.lines;
       default = "";
       description = "zsh run after --pull and --update, just before the switch.";
+    };
+
+    afterSwitch = mkOption {
+      type = types.lines;
+      default = "";
+      description = "zsh run after a switch succeeds, with /run/current-system already the new system.";
     };
 
     delegate = mkOption {

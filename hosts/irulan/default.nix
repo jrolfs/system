@@ -23,6 +23,7 @@
     ../../modules/nixos/services/plex.nix
     ../../modules/nixos/services/home-assistant
     ../../modules/nixos/services/agent-vm.nix
+    ../../modules/nixos/services/attic.nix
 
     # Needs state that still lives on Leia and is placed by hand before first
     # start (the CA data and its intermediate password). Imported without it,
@@ -159,6 +160,9 @@
       allowedUserId = 6908664565;
     };
   };
+
+  # The binary cache the Macs push their builds to, as cache.rolfs.dev.
+  attic.enable = true;
 
   # Attached to a TV with a keyboard and trackpad, so it boots to a desktop
   # even though most of what it runs is headless, with the emulator station

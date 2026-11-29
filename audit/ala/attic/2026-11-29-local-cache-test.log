@@ -1,0 +1,55 @@
+
+=== 2026-11-29T08:59:43.974Z  audit run audit/ala/attic/2026-11-29-local-cache-test.ts  (node v26.13.0, 3cd879e, script uncommitted)
+Would start a loopback Attic server, push a unique path and restore it into an isolated Nix store.
+=== exit 0
+
+=== 2026-11-29T08:59:54.123Z  audit run audit/ala/attic/2026-11-29-local-cache-test.ts --apply  (node v26.13.0, 3cd879e, script uncommitted)
+file:///Users/jamie/.config/.system/attic-cache/audit/ala/attic/2026-11-29-local-cache-test.ts:22
+  if (result.status !== 0) throw new Error(`${command} failed: ${result.stderr}`);
+                                 ^
+
+Error: nix failed: error: 'add-text' is not a recognised command
+Try 'nix --help' for more information.
+
+    at run (file:///Users/jamie/.config/.system/attic-cache/audit/ala/attic/2026-11-29-local-cache-test.ts:22:34)
+    at file:///Users/jamie/.config/.system/attic-cache/audit/ala/attic/2026-11-29-local-cache-test.ts:76:16
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+
+Node.js v26.13.0
+=== exit 1
+
+=== 2026-11-29T09:01:43.451Z  audit run audit/ala/attic/2026-11-29-local-cache-test.ts --apply  (node v26.13.0, 3cd879e, script uncommitted)
+file:///Users/jamie/.config/.system/attic-cache/audit/ala/attic/2026-11-29-local-cache-test.ts:83
+  if (!publicKey) throw new Error("Could not read cache public key");
+                        ^
+
+Error: Could not read cache public key
+    at file:///Users/jamie/.config/.system/attic-cache/audit/ala/attic/2026-11-29-local-cache-test.ts:83:25
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+
+Node.js v26.13.0
+=== exit 1
+
+=== 2026-11-29T09:02:44.182Z  audit run audit/ala/attic/2026-11-29-local-cache-test.ts --apply  (node v26.13.0, 3cd879e, script uncommitted)
+file:///Users/jamie/.config/.system/attic-cache/audit/ala/attic/2026-11-29-local-cache-test.ts:23
+  if (result.status !== 0) throw new Error(`${command} failed: ${result.stderr}`);
+                                 ^
+
+Error: nix failed: error: the path '/var' is a symlink; this is not allowed for the Nix store and its parent directories
+
+    at run (file:///Users/jamie/.config/.system/attic-cache/audit/ala/attic/2026-11-29-local-cache-test.ts:23:34)
+    at file:///Users/jamie/.config/.system/attic-cache/audit/ala/attic/2026-11-29-local-cache-test.ts:86:3
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+
+Node.js v26.13.0
+=== exit 1
+
+=== 2026-11-29T09:03:07.066Z  audit run audit/ala/attic/2026-11-29-local-cache-test.ts --apply  (node v26.13.0, 3cd879e, script uncommitted)
+PASS: config validation, token-file auth, signed push, trusted-key Nix download and identical restored content.
+Test state retained at /private/var/folders/0l/19lmbg_57m12p2sd78m_k1fm0000gn/T/attic-test-vrNjgF
+=== exit 0
+
+=== 2026-11-29T09:06:51.820Z  audit run audit/ala/attic/2026-11-29-local-cache-test.ts --apply  (node v26.13.0, 3cd879e, script uncommitted)
+PASS: config validation, token-file auth, signed push, trusted-key Nix download and identical restored content.
+Test state retained at /private/var/folders/0l/19lmbg_57m12p2sd78m_k1fm0000gn/T/opencode/attic-test-ky12hR
+=== exit 0
