@@ -24,6 +24,7 @@ let
   excludeApps = (import ./excluded-apps.nix).${hostname} or [ ];
 
   apps = lib.filterAttrs (name: _: !lib.elem name excludeApps) {
+    "1Password for Safari" = 1569813296;
     "Cloud Baby Monitor" = 517602535;
     "Fantastical" = 975937182;
     "Flighty" = 1358823008;
