@@ -1,15 +1,18 @@
 # Physical desktop over VNC
 
-WayVNC shares Jamie's existing Hyprland desktop on Irulan's TV (`HDMI-A-1`).
+WayVNC shares the graphical login screen and Jamie's Hyprland desktop on Irulan's TV (`HDMI-A-1`).
 Remote input and clipboard changes affect that same session. There is no second
 desktop, remote account, virtual monitor, or VM.
 Viewer resizing is disabled so a Mac window cannot change the TV's display mode.
 
-This does **not** capture the text console, greetd login screen, or gamescope
-arcade session. Irulan still boots to the console. Start the desktop with
-`desktop` and log in locally before connecting. Switching to the arcade does
-not make it available over VNC, and Hyprland capture/input while its VT is
-inactive should not be relied on. Log out to stop VNC entirely.
+Irulan boots to the console. From the Mac, open `vnc://irulan.rolfs.lan:5900`.
+Enter the VNC password, then your Linux password if the TV is at the greeter.
+The viewer may briefly go blank at login while the same server attaches to
+the desktop. Logout returns to the greeter. Disconnecting doesn't log you out.
+
+An authenticated viewer can start greetd on tty1. A port probe cannot. The
+text console and the arcade on tty7 are never shared. If the TV is on another
+VT, the viewer stays blank until you explicitly switch back with `desktop`.
 
 ## Password and first switch
 
@@ -19,30 +22,35 @@ inactive should not be relied on. Log out to stop VNC entirely.
    bytes, even if a longer password is configured.
 2. Ensure Irulan's existing 1Password service account can read that vault.
 3. Build and switch Irulan to this configuration through the normal workflow.
-   The system renders `/var/lib/onepassword/rendered/vnc-password`, owned by
-   Jamie with mode `0400`. Only the reference is in the Nix store.
-4. Log into Hyprland, then on the Mac run:
+    The renderer writes `/var/lib/onepassword/rendered/vnc-password` for root
+    with mode `0400`. systemd passes a private credential to the listener.
+    If the *previous* greeter is already on screen during that first switch,
+    restart it once (`sudo systemctl restart greetd.service`). NixOS leaves
+    a running greeter alone on rebuild. Don't restart it over a logged-in
+    desktop: that ends the session.
+4. On the Mac run:
 
    ```bash
-   open vnc://irulan:5900
+    open vnc://irulan.rolfs.lan:5900
    ```
 
    Use the dedicated VNC password when Screen Sharing prompts.
 
-The user service starts with `graphical-session.target` and stops with it.
-uwsm supplies the existing session's Wayland environment. Missing or malformed
-credentials fail closed and retry every five seconds. The server never fetches
-secrets itself, so retries do not consume 1Password requests.
+`wayvnc.service` is a system service running as the unprivileged `wayvnc`
+account. It listens detached. `wayvnc-seat.service` follows seat0 while a
+viewer is authenticated. The greeter and desktop each publish an extra
+Wayland socket accessible to this account, without exposing their private
+runtime directories. uwsm starts the desktop publisher with
+`graphical-session.target` after login. Missing or malformed VNC credentials
+fail closed. Restarting WayVNC doesn't fetch secrets from 1Password.
 
 To rotate the password, edit the field in 1Password, then run on Irulan:
 
 ```bash
 sudo systemctl restart onepassword-render-vnc-password.service
-systemctl --user restart wayvnc.service
 ```
 
-The second restart is explicit because the renderer is a system service and
-WayVNC is a user service. Existing connections are disconnected by the restart.
+Restarting the renderer restarts its WayVNC consumer and disconnects viewers.
 The renderer retains its last successful copy if 1Password is unreachable.
 
 ## Network boundary
@@ -70,20 +78,22 @@ The credential/config wrapper has a local regression test, without a compositor
 or VM:
 
 ```bash
-python3 -m unittest discover -s modules/home/linux/desktop/tests -v
+python3 -m unittest discover -s modules/nixos/desktop/vnc/tests -v
 ```
 
 Run on Irulan as Jamie:
 
 ```bash
-systemctl --user status wayvnc.service
-journalctl --user -u wayvnc.service -b
-wayvncctl output-list
+systemctl status wayvnc.service wayvnc-seat.service
+journalctl -b -u wayvnc.service -u wayvnc-seat.service -u greetd.service
+loginctl seat-status seat0
+systemctl --user status graphical-session.target wayvnc-display.service
+sudo -u wayvnc wayvncctl -S /run/wayvnc/control output-list
+ss -ltn 'sport = :5900'
 ```
 
 After deployment, verify Mac authentication, the TV framebuffer, mouse and
-keyboard input, reconnecting, and stopping the listener on logout. Input goes
-directly into Hyprland through Wayland virtual input, bypassing kanata's
-physical-keyboard remapping. Mac modifier behavior needs checking separately.
+keyboard input, logout back to the greeter, and returning from the arcade.
+WayVNC injects input into Hyprland, past kanata's physical keyboard remapping.
 
 The abandoned independent-desktop work is preserved on `backup-vnc-headless`.

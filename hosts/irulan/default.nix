@@ -173,7 +173,7 @@
     template = pkgs.writeText "vnc-password.tpl" ''
       {{ op://Secrets/Irulan/vnc password }}
     '';
-    owner = userName;
+    consumers = [ "wayvnc" ];
   };
   # Tailscale terminates on the router, so remote clients arrive on the LAN
   # interface too. Never open legacy VNC on Docker bridges or other interfaces.

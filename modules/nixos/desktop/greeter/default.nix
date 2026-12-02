@@ -88,6 +88,9 @@ let
     name = "quickshell-greeter-session";
     runtimeInputs = [ pkgs.quickshell hyprland ];
     text = ''
+      ${lib.optionalString config.desktop.vnc.enable ''
+        hyprctl plugin load ${config.desktop.vnc.displayPlugin} || true
+      ''}
       for _ in 1 2 3; do
         quickshell --path ${qml} || true
         [[ -e ${marker} ]] && break

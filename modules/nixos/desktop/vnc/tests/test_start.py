@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "wayvnc-start.sh"
+SCRIPT = Path(__file__).resolve().parents[1] / "start.sh"
 
 
 class WayvncStartTest(unittest.TestCase):
@@ -47,7 +47,7 @@ class WayvncStartTest(unittest.TestCase):
         elif credential.exists():
             credential.unlink()
         return subprocess.run(
-            [shutil.which("bash"), "-euo", "pipefail", str(SCRIPT), "HDMI-A-1"],
+            [shutil.which("bash"), "-euo", "pipefail", str(SCRIPT)],
             env=self.environment,
             capture_output=True,
             text=True,
@@ -73,7 +73,7 @@ class WayvncStartTest(unittest.TestCase):
         invocation = json.loads(self.record.read_text())
         self.assertEqual(
             invocation["arguments"],
-            [f"--config={configuration}", "--output=HDMI-A-1", "--disable-resizing"],
+            ["--detached", f"--config={configuration}", f"--socket={self.runtime}/control", "--disable-resizing"],
         )
         self.assertFalse(invocation["password_in_environment"])
         self.assertNotIn("aB3dE6gH", result.stdout + result.stderr)

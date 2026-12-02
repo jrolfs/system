@@ -22,4 +22,4 @@ fi
 unset password
 
 # A viewer window's size must not change the TV's display mode.
-exec wayvnc --config="$RUNTIME_DIRECTORY/config" --output="$1" --disable-resizing
+exec wayvnc --detached --config="$RUNTIME_DIRECTORY/config" --socket="$RUNTIME_DIRECTORY/control" --disable-resizing
