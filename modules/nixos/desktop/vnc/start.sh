@@ -14,6 +14,7 @@ fi
   printf '%s\n' \
     'address=0.0.0.0' \
     'port=5900' \
+    'xkb_options=fkeys:basic_13-24' \
     'enable_auth=true' \
     'relax_encryption=true' \
     'allow_broken_crypto=true'
@@ -22,4 +23,4 @@ fi
 unset password
 
 # A viewer window's size must not change the TV's display mode.
-exec wayvnc --detached --config="$RUNTIME_DIRECTORY/config" --socket="$RUNTIME_DIRECTORY/control" --disable-resizing
+exec wayvnc --detached --name="$1" --config="$RUNTIME_DIRECTORY/config" --socket="$RUNTIME_DIRECTORY/control" --disable-resizing

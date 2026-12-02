@@ -95,7 +95,7 @@ in
       wants = [ "wayvnc-seat.service" ];
       startLimitIntervalSec = 0;
       serviceConfig = sandbox // {
-        ExecStart = lib.getExe start;
+        ExecStart = lib.escapeShellArgs [ (lib.getExe start) config.networking.hostName ];
         LoadCredential = [ "password:${cfg.passwordFile}" ];
         RuntimeDirectory = "wayvnc";
         RuntimeDirectoryMode = "0700";

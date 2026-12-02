@@ -254,6 +254,22 @@ lib.mkIf (osConfig.desktop.enable or false) {
       local mode = "window"
       hl.bind("ALT + SPACE", hl.dsp.submap(mode), about("Windows", "Window mode"))
 
+      ${lib.optionalString (osConfig.desktop.vnc.enable or false) ''
+        -- Screen Sharing can send a modifier press before the Mac sees Space.
+        -- The function key already encodes the whole chord, regardless of any
+        -- such modifier still held. Do not give these keys a second meaning
+        -- on the Magic Keyboard. Hyprland names the sandboxed server "unknown"
+        -- when it can't resolve its process name.
+        local function viewerBind(key, action)
+          hl.bind(key, action, { ignore_mods = true,
+            device = { inclusive = true, list = { "hl-virtual-keyboard-unknown", "hl-virtual-keyboard-wayvnc" } },
+            description = "Screen Sharing · " .. key })
+        end
+        viewerBind("F13", hl.dsp.global("quickshell:launcher"))
+        viewerBind("F14", hl.dsp.submap(mode))
+        viewerBind("F15", hl.dsp.exec_cmd("vicinae toggle"))
+      ''}
+
       local function done(...)
         local actions = { ... }
         return function()
@@ -319,6 +335,9 @@ lib.mkIf (osConfig.desktop.enable or false) {
         end
 
         hl.bind("ESCAPE", hl.dsp.submap("reset"), about("Window mode", "Done"))
+        ${lib.optionalString (osConfig.desktop.vnc.enable or false) ''
+          viewerBind("F14", hl.dsp.submap("reset"))
+        ''}
         hl.bind("ALT + SPACE", hl.dsp.submap("reset"), about("Window mode", "Done"))
         -- Anything else ends the mode rather than being typed into the window
         -- while the mode still has the keyboard.

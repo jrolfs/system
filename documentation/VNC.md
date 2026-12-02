@@ -14,6 +14,21 @@ An authenticated viewer can start greetd on tty1. A port probe cannot. The
 text console and the arcade on tty7 are never shared. If the TV is on another
 VT, the viewer stays blank until you explicitly switch back with `desktop`.
 
+## Shortcuts in macOS Screen Sharing
+
+| On the Mac, with Irulan's viewer focused | On Irulan |
+|---|---|
+| ⌘ Space | Quickshell app launcher |
+| Left ⌥ Space | Enter or leave window mode |
+| ⌘ Left ⌥ Space | Vicinae command palette |
+
+Screen Sharing can send Option+Space as a nonbreaking space. Hammerspoon
+translates these three chords into F13–F15 in the Irulan viewer window, so
+they travel through the same VNC connection as normal input. Hyprland binds
+those keys on the virtual keyboard. Right Option remains the Mac's Hyper key.
+Both hosts need the updated configuration; reload Hammerspoon after switching
+the Mac. Connect using `irulan.rolfs.lan` so the viewer title identifies it.
+
 ## Password and first switch
 
 1. Add a concealed field named `vnc password` to `Secrets / Irulan` in

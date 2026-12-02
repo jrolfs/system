@@ -47,7 +47,7 @@ class WayvncStartTest(unittest.TestCase):
         elif credential.exists():
             credential.unlink()
         return subprocess.run(
-            [shutil.which("bash"), "-euo", "pipefail", str(SCRIPT)],
+            [shutil.which("bash"), "-euo", "pipefail", str(SCRIPT), "irulan"],
             env=self.environment,
             capture_output=True,
             text=True,
@@ -64,6 +64,7 @@ class WayvncStartTest(unittest.TestCase):
             [
                 "address=0.0.0.0",
                 "port=5900",
+                "xkb_options=fkeys:basic_13-24",
                 "enable_auth=true",
                 "relax_encryption=true",
                 "allow_broken_crypto=true",
@@ -73,7 +74,7 @@ class WayvncStartTest(unittest.TestCase):
         invocation = json.loads(self.record.read_text())
         self.assertEqual(
             invocation["arguments"],
-            ["--detached", f"--config={configuration}", f"--socket={self.runtime}/control", "--disable-resizing"],
+            ["--detached", "--name=irulan", f"--config={configuration}", f"--socket={self.runtime}/control", "--disable-resizing"],
         )
         self.assertFalse(invocation["password_in_environment"])
         self.assertNotIn("aB3dE6gH", result.stdout + result.stderr)
