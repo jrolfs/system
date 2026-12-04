@@ -23,7 +23,7 @@
 #   (~/.local/share/opencode/opencode.db).
 # - Conversation sync: claude-sync carries the shared memory below, not
 #   opencode's SQLite database. Never sync that live file. Resuming opencode
-#   conversations on another host still needs a separate design.
+#   conversations in isolated Irulan VMs uses opencode-remote instead.
 # - Moving threads: claude-mv-project re-keys a store when its directory moves,
 #   and wt-relocate runs it per worktree. Probably moot if commit keying holds
 #   across worktrees.
@@ -48,6 +48,7 @@ let
 
   syncPlugin = localPlugin "opencode-claude-sync" ./opencode-sync;
   routingPlugin = localPlugin "opencode-task-router" ./opencode-router;
+  remotePlugin = localPlugin "opencode-remote-checkpoints" ./opencode-remote;
 
   # opencode provider ID to the bootstrap secrets.json entry holding its key.
   # Qwen would be `alibaba` (pay-as-you-go DashScope, international endpoint)
@@ -145,6 +146,14 @@ let
   ];
 in
 {
+  home.packages = [ pkgs.opencode-remote ];
+  xdg.configFile."opencode/remote.json".text = builtins.toJSON {
+    host = "irulan";
+    # This is a data-export boundary, not a list of repositories whose hooks
+    # may execute. Manual pushes remain possible without enabling automation.
+    allowRepositories = [ "github.com/jrolfs/system" ];
+  };
+
   programs.opencode = {
     enable = true;
 
@@ -161,6 +170,11 @@ in
       # V2 support is experimental, so keep the upstream-recommended pin.
       # Updates stay explicit here rather than prompting from every client.
       plugins = [
+        {
+          package = "${remotePlugin}";
+          options.command = lib.getExe pkgs.opencode-remote;
+        }
+
         {
           package = "vimcode@git+https://github.com/oribarilan/vimcode.git#v0.19.2";
           options.updateCheck = false;

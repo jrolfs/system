@@ -23,6 +23,7 @@
     ../../modules/nixos/services/plex.nix
     ../../modules/nixos/services/home-assistant
     ../../modules/nixos/services/agent-vm.nix
+    ../../modules/nixos/services/opencode-sandboxes.nix
 
     # Needs state that still lives on Leia and is placed by hand before first
     # start (the CA data and its intermediate password). Imported without it,
@@ -153,6 +154,7 @@
   # rest of this machine in reach.
   agentVm = {
     enable = true;
+    worktrees.enable = true;
     externalInterface = "enp3s0";
     telegramBot = {
       enable = true;

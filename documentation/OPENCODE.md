@@ -91,8 +91,10 @@ finish before moving machines or push again afterwards.
 OpenCode's conversations live in its own database. Neither the memory plugin
 nor `wt handoff` converts them to Claude transcripts or transfers that database.
 Do not sync the live SQLite file with `claude-sync` or a file-sync service.
-Worktree files and durable memories transfer; resuming an OpenCode conversation
-on a different machine remains separate work.
+Worktree files and durable memories transfer through those existing helpers.
+The separate [`wt sandbox` continuation](OPENCODE-REMOTE.md) transfers native
+conversation exports over SSH into per-worktree VMs on Irulan. It is not
+database sync, and returning conversation history is not an automatic merge.
 
 ## Automatic permissions
 

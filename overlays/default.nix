@@ -247,6 +247,31 @@ in
       ln -s ${modules}/node_modules $out/node_modules
     '';
 
+  opencode-remote =
+    let
+      source = ../modules/home/shared/opencode-remote/remote.rs;
+      binary = (self.rustTool { name = "opencode-remote"; src = source; }).overrideAttrs {
+        doCheck = true;
+        nativeCheckInputs = [ super.git super.jq super.gnutar ];
+        checkPhase = ''
+          export HOME=$TMPDIR/home
+          mkdir -p "$HOME"
+          rustc --edition 2021 --test --crate-name opencode_remote_tests ${source} -o tests
+          ./tests
+        '';
+      };
+    in super.symlinkJoin {
+      name = "opencode-remote";
+      paths = [ binary ];
+      nativeBuildInputs = [ super.makeWrapper ];
+      postBuild = ''
+        wrapProgram $out/bin/opencode-remote --prefix PATH : ${super.lib.makeBinPath
+          ([ super.git super.jq super.openssh super.gnutar super.curl super.opencode super.coreutils ]
+            ++ super.lib.optional super.stdenv.hostPlatform.isLinux super.systemd)}
+      '';
+      meta.mainProgram = "opencode-remote";
+    };
+
   # A Telegram client for opencode (github:grinev/opencode-telegram-bot),
   # run on Irulan against the agent VM's server
   # (modules/nixos/services/agent-vm.nix). Not in nixpkgs. Built from its

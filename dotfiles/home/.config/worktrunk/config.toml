@@ -133,6 +133,7 @@ exclude = ["node_modules/"]
 handoff = "~/.config/worktrunk/bin/wt-handoff {{ args }}"
 restore = "~/.config/worktrunk/bin/wt-restore {{ args }}"
 relocate = "~/.config/worktrunk/bin/wt-relocate {{ args }}"
+sandbox = "opencode-remote {{ args }}"
 
 # ### User project-specific settings
 #
