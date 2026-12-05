@@ -134,6 +134,17 @@ in
     patches = (old.patches or [ ]) ++ [ ./pegasus-frontend/gamepad-open-failure.patch ];
   });
 
+  # dtach clears the screen when a client attaches, and prints "[EOF - dtach
+  # terminating]" when the session ends. nix-switch runs every switch in a
+  # session and replays what the switch has printed so far before attaching,
+  # since dtach keeps no scrollback, and the clear would wipe that replay. The
+  # end-of-session line would land under every switch's output. The patch
+  # drops both and leaves [detached] alone. It's a diff against the rev
+  # nixpkgs builds (b027c27, 0.9-unstable-2025-06-21).
+  dtach = super.dtach.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./dtach/attach-quietly.patch ];
+  });
+
   # zshcs — Zsh LSP server (github:yuys13/zshcs), not in nixpkgs. Pinned via
   # the `zshcs` flake input (flake = false); bump with `nix flake update zshcs`.
   # Reuses upstream flake.nix's build recipe: a plain buildRustPackage with

@@ -23,6 +23,7 @@
     pkgs.atuin
     pkgs.bat
     pkgs.bottom
+    pkgs.dtach
     pkgs.eza
     pkgs.fd
     pkgs.jq

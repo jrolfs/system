@@ -119,6 +119,8 @@ let
       kitten=/opt/homebrew/bin/kitten
       kitty_panel=${kittyPanel}/bin/kitty-panel
       jq=${lib.getExe pkgs.jq}
+      dtach=${pkgs.dtach}/bin/dtach
+      session='${config.nixCommands.socket}'
       windows=${windows}
       self=''${0:A}
 
@@ -308,7 +310,7 @@ let
         for (( tries = 0; tries < 50; tries++ )); do alive && break; sleep 0.1; done
         if ! alive; then
           print -u2 "switch-panel: the panel did not start, see $state/panel.log"
-          return 70
+          return 69
         fi
 
         # Revealed while still parked off the edge, which with focus-policy
@@ -333,11 +335,17 @@ let
 
         print -u2 "nix-switch: running in the side panel · Hyper+| show/hide · Hyper+Return focus"
 
-        # Ctrl+C here reaches the switch over there.
-        trap 'rc signal-child SIGINT' INT
+        # Ctrl+C here reaches the switch over there, typed into its session as
+        # a keystroke. A signal would reach only the panel's dtach client, which
+        # would let go of the switch and leave it running.
+        interrupt() { print -rn -- $'\x03' | $dtach -p $session }
+        trap interrupt INT
 
+        # The switch is in a session of its own, so a panel that closes early
+        # leaves it running, for the nix-switch that opened the panel to attach
+        # to.
         until [[ -e $state/status ]]; do
-          alive || { print -u2 "switch-panel: the panel closed before the switch finished"; return 70 }
+          alive || { print -u2 "switch-panel: the panel closed before the switch finished"; return 75 }
           sleep 0.25
         done
         return $(<$state/status)
@@ -454,6 +462,16 @@ in
       if [[ -z $SWITCH_PANEL && -z $SSH_CONNECTION && -t 0 && -t 1 ]] \
         && (( ! ''${argv[(I)--here]} )); then
         ${switchPanel}/bin/switch-panel run -- nix-switch "$@"
+        local panel=$?
+
+        # The panel failing is no reason for the switch to. If it never opened,
+        # the switch runs here instead. If it closed partway, the switch is
+        # still running in its session, and this terminal picks it up.
+        case $panel in
+          69) session "$@" ;;
+          75) attach ;;
+          *) return $panel ;;
+        esac
         return
       fi
     '';

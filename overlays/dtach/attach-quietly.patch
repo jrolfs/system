@@ -1,0 +1,21 @@
+--- a/attach.c
++++ b/attach.c
+@@ -217,9 +217,6 @@
+ 	cur_term.c_cc[VTIME] = 0;
+ 	tcsetattr(0, TCSADRAIN, &cur_term);
+ 
+-	/* Clear the screen. This assumes VT100. */
+-	write_buf_or_fail(1, "\33[H\33[J", 6);
+-
+ 	/* Tell the master that we want to attach. */
+ 	memset(&pkt, 0, sizeof(struct packet));
+ 	pkt.type = MSG_ATTACH;
+@@ -253,8 +250,6 @@
+ 
+ 			if (len == 0)
+ 			{
+-				printf(EOS "\r\n[EOF - dtach terminating]"
+-				       "\r\n");
+ 				exit(0);
+ 			}
+ 			else if (len < 0)
