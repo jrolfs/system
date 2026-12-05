@@ -83,11 +83,13 @@ export NIXPKGS_ALLOW_UNFREE=1
 
 export USE_GKE_GCLOUD_AUTH_PLUGIN=True
 
-# Claude Code. Which account it bills is up to modules/home/shared/claude-accounts.nix.
+# Claude Code
 export ANTHROPIC_DEFAULT_SONNET_MODEL=claude-sonnet-5
 export ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-haiku-4-5
+export ANTHROPIC_DEFAULT_SONNET_MODEL=claude-sonnet-5-5
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-haiku-5-5
 export ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5[1m]
-export ANTHROPIC_DEFAULT_FABLE_MODEL=claude-fable-5[1m]
+export ANTHROPIC_DEFAULT_FABLE_MODEL=claude-fable-5-2[1m]
 export ANTHROPIC_MODEL=$ANTHROPIC_DEFAULT_OPUS_MODEL
 
 # Starship
