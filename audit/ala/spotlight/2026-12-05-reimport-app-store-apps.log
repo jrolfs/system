@@ -1,0 +1,83 @@
+
+=== 2026-12-05T13:04:53.787Z  audit run audit/ala/spotlight/2026-12-05-reimport-app-store-apps.ts  (node v26.13.1, 169ba037, script uncommitted)
+/:
+	Indexing enabled. 
+/System/Volumes/Data:
+	Indexing enabled.
+Searchable App Store apps before: 0
+Warning: No installed apps found
+
+         If this is unexpected, index apps in Spotlight (which might take some time):
+
+         # Individual app (if the omitted apps are known). e.g., for Xcode:
+         mdimport /Applications/Xcode.app
+
+         # All apps:
+         vol="$(/usr/libexec/PlistBuddy -c "Print :PreferredVolume:name" ~/Library/Preferences/com.apple.appstored.plist 2>/dev/null)"
+         mdimport /Applications ${vol:+"/Volumes/${vol}/Applications"}
+
+         # All volumes:
+         sudo mdutil -Eai on
+/Applications/1Password for Safari.app: 1569813296
+/Applications/Cloud Baby Monitor.app: 517602535
+/Applications/Fantastical.app: 975937182
+/Applications/Flighty.app: 1358823008
+/Applications/Velja.app: 1607635845
+/Applications/Xcode.app: 497799835
+Would mdimport 6 installed bundles, then observe the query for up to one minute.
+=== exit 0
+
+=== 2026-12-05T13:05:17.551Z  audit run audit/ala/spotlight/2026-12-05-reimport-app-store-apps.ts --apply  (node v26.13.1, 169ba037, script uncommitted)
+/:
+	Indexing enabled. 
+/System/Volumes/Data:
+	Indexing enabled.
+Searchable App Store apps before: 0
+Warning: No installed apps found
+
+         If this is unexpected, index apps in Spotlight (which might take some time):
+
+         # Individual app (if the omitted apps are known). e.g., for Xcode:
+         mdimport /Applications/Xcode.app
+
+         # All apps:
+         vol="$(/usr/libexec/PlistBuddy -c "Print :PreferredVolume:name" ~/Library/Preferences/com.apple.appstored.plist 2>/dev/null)"
+         mdimport /Applications ${vol:+"/Volumes/${vol}/Applications"}
+
+         # All volumes:
+         sudo mdutil -Eai on
+/Applications/1Password for Safari.app: 1569813296
+/Applications/Cloud Baby Monitor.app: 517602535
+/Applications/Fantastical.app: 975937182
+/Applications/Flighty.app: 1358823008
+/Applications/Velja.app: 1607635845
+/Applications/Xcode.app: 497799835
+Submitted targeted imports.
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Searchable App Store apps: 0
+Warning: No installed apps found
+
+         If this is unexpected, index apps in Spotlight (which might take some time):
+
+         # Individual app (if the omitted apps are known). e.g., for Xcode:
+         mdimport /Applications/Xcode.app
+
+         # All apps:
+         vol="$(/usr/libexec/PlistBuddy -c "Print :PreferredVolume:name" ~/Library/Preferences/com.apple.appstored.plist 2>/dev/null)"
+         mdimport /Applications ${vol:+"/Volumes/${vol}/Applications"}
+
+         # All volumes:
+         sudo mdutil -Eai on
+Searches still omit managed apps. Receipt fallback is still needed; no whole-volume reset attempted.
+=== exit 0

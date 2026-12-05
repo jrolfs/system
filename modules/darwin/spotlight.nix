@@ -7,9 +7,9 @@
 #
 # 1. `mas list` enumerates installed App Store apps purely from Spotlight's
 #    kMDItemAppStoreAdamID attribute. With indexing off it finds nothing while
-#    still exiting 0, so mas.nix concludes every app in its list is missing and
-#    runs `mas install` for all of them on every switch. The App Store then
-#    interrupts the rebuild to demand you quit Fantastical and friends.
+#    still exiting 0. mas.nix has a receipt fallback to avoid reinstalling those
+#    apps, but mas's own list, outdated and update commands still need searches
+#    to work.
 # 2. Searching a directory from Finder, Trash especially, which nothing else
 #    covers.
 #

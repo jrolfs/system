@@ -88,6 +88,14 @@ Apple change is wanted anyway.
    returns nothing and exits 0, so every app in the list looks missing and gets
    reinstalled on every switch.
 
+   **2026-12-05:** Ala reproduced the same failure with indexing enabled.
+   `appStore.receiptFallback` now defaults to `true`: when `mas list` omits an
+   app, activation checks its expected bundle, a nonempty App Store receipt,
+   and its exact ID from `mdls`. Existing bundles with unverifiable identity
+   are left untouched with a warning. Set it to `false` to use `mas list` alone.
+   This doesn't manage upgrades. See
+   [the investigation](maintenance/2026-12-05-mas-spotlight-query.md).
+
 2. **`modules/darwin/tailscale.nix` ported.** Never migrated (`newt` commit
    `0cdb82e`, listed as gap 2 in RECONCILIATION.md). Connect everywhere except
    at home, decided here and applied through `tailscale up` / `tailscale down`

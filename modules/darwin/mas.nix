@@ -21,6 +21,7 @@
 # history. That was equally true through `brew bundle`, so nothing is lost.
 
 let
+  cfg = config.appStore;
   excludeApps = (import ./excluded-apps.nix).${hostname} or [ ];
 
   apps = lib.filterAttrs (name: _: !lib.elem name excludeApps) {
@@ -32,44 +33,42 @@ let
     "Xcode" = 497799835;
   };
 
-  # No stamp guarding this the way the Homebrew gate is guarded: `mas list` is
-  # a local query that returns in well under a tenth of a second, and running
-  # it every switch is what reinstates an app that was removed by hand.
-  #
   # Upgrades are left to the App Store itself. `mas upgrade` would mean an
   # unbounded download inside every switch, which is the cost the Homebrew gate
   # exists to avoid paying.
-  install = pkgs.writeShellScript "mas-install" ''
-    set -uo pipefail
-
-    export PATH=${lib.makeBinPath [ pkgs.mas pkgs.gnugrep pkgs.coreutils ]}:$PATH
-
-    if ! installed=$(mas list 2>&1); then
-      echo "mas: could not list App Store apps, skipping" >&2
-      printf '%s\n' "$installed" >&2
-      exit 0
-    fi
-
-    status=0
-
-    # `mas list` prints "<id>  <name>  (<version>)", right-aligned, hence the
-    # leading whitespace in the match.
-    ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: id: ''
-      if ! printf '%s\n' "$installed" | grep -q '^ *${toString id} '; then
-        echo "mas: installing ${name} (${toString id})" >&2
-        mas install ${toString id} || status=1
-      fi
-    '') apps)}
-
-    exit $status
-  '';
+  install = pkgs.writeShellApplication {
+    name = "mas-install";
+    runtimeInputs = [ pkgs.mas pkgs.gnugrep pkgs.coreutils ];
+    text = ''
+      receipt_fallback=${lib.boolToString cfg.receiptFallback}
+      ${builtins.readFile ./mas-install.sh}
+      ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: id:
+        "install_app ${lib.escapeShellArgs [ name (toString id) "/Applications/${name}.app" ]}"
+      ) apps)}
+      exit "$status"
+    '';
+  };
 in
 {
-  environment.systemPackages = [ pkgs.mas ];
+  options.appStore.receiptFallback = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      When Spotlight omits an installed app, accept its expected bundle only
+      if it has an App Store receipt and mdls reports the matching App Store ID.
+      Leave existing, unverifiable bundles untouched and warn instead of
+      reinstalling them. Disable to use mas list alone.
+    '';
+  };
 
-  system.activationScripts.mas.text = lib.mkIf (apps != { }) ''
-    echo >&2 "App Store apps..."
-    sudo --user=${config.system.primaryUser} --set-home ${install} \
-      || echo >&2 "warning: mas: some App Store apps could not be installed"
-  '';
+  config = {
+    environment.systemPackages = [ pkgs.mas ];
+    system.build.masInstaller = install;
+
+    system.activationScripts.mas.text = lib.mkIf (apps != { }) ''
+      echo >&2 "App Store apps..."
+      sudo --user=${config.system.primaryUser} --set-home ${lib.getExe install} \
+        || echo >&2 "warning: mas: some App Store apps could not be installed"
+    '';
+  };
 }
