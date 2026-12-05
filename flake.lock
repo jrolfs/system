@@ -76,11 +76,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1793092556,
-        "narHash": "sha256-grGGa9CESS8/cPWqngaIwSZrzpHQA0XN6P4dFPfnsis=",
+        "lastModified": 1796476584,
+        "narHash": "sha256-LcOpuGfsLLqJJBP4Q5HBB0TyWt9wmjBtgYICDcEe0AA=",
         "owner": "jrolfs",
         "repo": "bootstrap",
-        "rev": "befe31a1458f9bd6aa92621e0a95df2f962657cf",
+        "rev": "bf7fb8cb58133a9ad35c0e2b8ee723d128b408cc",
         "type": "github"
       },
       "original": {

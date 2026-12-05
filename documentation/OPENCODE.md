@@ -33,6 +33,55 @@ patch keeps these policies declarative without depending on private render-tree
 structure or running a second notification event watcher. Revisit it when
 upstream offers equivalent controls.
 
+## Foundry providers
+
+`foundry-openai` is **Microsoft Foundry (OpenAI)** on every host. Its explicit
+deployment list is:
+
+- `gpt-6.2-astra`
+- `gpt-6.2-sol`
+- `gpt-6-astra`
+- `gpt-5.4`
+- `gpt-5.5`
+- `gpt-image-2.5-sunburst`
+
+The five chat models appear in `/models`, for example
+`foundry-openai/gpt-6.2-sol`. Sunburst is registered as an image model for image
+generation, not as a session model. Requests use Azure's Responses and image
+runtimes through the resource's `/openai/v1` endpoint. Catalog metadata is
+inherited from OpenAI where the deployment ID matches a catalog model.
+
+The `foundry` provider is **Microsoft Foundry (Anthropic)**, on Adrian only, with
+its own deployment list, permission reviewer and memory agents. The direct
+Anthropic provider stays on Ala and Irulan. The direct `openai` provider,
+including ChatGPT sign-in and its API-key fallback, is unchanged. The delegation
+pool doesn't include Foundry models.
+
+New sessions start on:
+
+| Machine | Default model |
+| --- | --- |
+| Adrian | `foundry/claude-opus-5-5` |
+| Ala, Irulan | `foundry-openai/gpt-6.2-sol` |
+
+A session's own model choice still takes precedence.
+
+Bootstrap's `foundry-openai-api-key` and `foundry-openai-resource` manifest entries
+materialize separate `0600` files on every host. They reference the same
+1Password fields as the existing Adrian-only `foundry-api-key` and
+`foundry-resource` entries. Keeping the entries separate keeps Claude Code's
+Foundry wrapper off Ala and Irulan. Secret values and the
+resource name are substituted from files at runtime, never written to the Nix
+store.
+
+After publishing a bootstrap manifest change, update this flake's `bootstrap`
+input before switching. Activation provisions missing files through 1Password.
+An Irulan switch needs its service account to have access to that vault.
+
+This separates configured providers, not Azure permissions: the shared resource
+key can access any deployment that Azure permits, including Anthropic. Enforcing
+model-level isolation would require separately scoped Azure credentials.
+
 ## What is shared
 
 - Instructions: the repository's `CLAUDE.md` files and `~/.claude/CLAUDE.md`.

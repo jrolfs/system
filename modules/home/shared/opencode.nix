@@ -10,15 +10,16 @@
 # modules/shared/packages.nix. Zed's OpenCode agent runs that same binary
 # (`opencode acp`), so both read this config.
 #
-# Every provider authenticates with an API key, Anthropic included, so each one
-# is set up the same way. Subscription logins through plugins are left out on
-# purpose.
+# API keys are the declarative fallback. OpenAI's built-in ChatGPT sign-in can
+# supply a saved account instead, without changing the separate Foundry route.
 #
 # Keys come from the files secrets.nix writes, through opencode's own
 # `{file:…}` substitution, so a key reaches opencode and nothing else. A
 # provider is listed only on hosts whose manifest entries give it a key file,
 # because a `{file:…}` naming a missing file makes opencode reject its whole
-# config. On adrian that means Foundry alone, as a custom provider (below).
+# config. Foundry OpenAI is on every host. Foundry Anthropic has its own
+# manifest entries, on adrian only, which keeps Claude Code's Foundry wrapper
+# (claude-accounts.nix) off ala and irulan.
 #
 # TODO: work through what we built for Claude Code across machines, once this
 # has settled, and decide what each needs here.
@@ -86,7 +87,7 @@ let
   foundry = files ? foundry-api-key && files ? foundry-resource;
 
   foundryProvider = {
-    name = "Microsoft Foundry";
+    name = "Microsoft Foundry (Anthropic)";
     canonical = "anthropic";
     package = "@opencode/ai/providers/anthropic-compatible";
     settings = {
@@ -96,6 +97,35 @@ let
     models = lib.genAttrs [ "claude-opus-5-5" "claude-opus-5" ] (id: {
       modelID = id;
     });
+  };
+
+  # A provider of its own, so Foundry usage never lands on the direct OpenAI
+  # account or ChatGPT sign-in. The Azure runtime sends `api-key` rather than a
+  # bearer token, and serves both Responses and images from this resource.
+  foundryOpenai = files ? foundry-openai-api-key && files ? foundry-openai-resource;
+  foundryOpenaiProvider = {
+    name = "Microsoft Foundry (OpenAI)";
+    canonical = "openai";
+    package = "@opencode/ai/providers/azure/responses";
+    settings = {
+      baseURL = "https://{file:${files.foundry-openai-resource}}.services.ai.azure.com/openai/v1";
+      apiKey = "{file:${files.foundry-openai-api-key}}";
+    };
+    models = lib.genAttrs [
+      "gpt-6.2-astra"
+      "gpt-5.4"
+      "gpt-6.2-sol"
+      "gpt-6-astra"
+      "gpt-5.5"
+    ] (id: {
+      modelID = id;
+    }) // {
+      "gpt-image-2.5-sunburst" = {
+        modelID = "gpt-image-2.5-sunburst";
+        type = "image";
+        package = "@opencode/ai/providers/azure/images";
+      };
+    };
   };
 
   # The auto-mode review pipeline, cheapest first. Each stage either decides
@@ -252,14 +282,21 @@ in
     settings = {
       providers =
         lib.mapAttrs (_: entry: { settings.apiKey = "{file:${files.${entry}}}"; }) available
-        // lib.optionalAttrs foundry { foundry = foundryProvider; };
+        // lib.optionalAttrs foundry { foundry = foundryProvider; }
+        // lib.optionalAttrs foundryOpenai { foundry-openai = foundryOpenaiProvider; };
     }
-    // lib.optionalAttrs (foundry && available == { }) {
-      # Where Foundry is the only provider, start sessions on it rather than
-      # on whatever opencode would pick from its free tier.
-      model = "foundry/claude-opus-5-5";
-      small_model = "foundry/claude-opus-5";
-    }
+    # New sessions start on Foundry rather than whatever opencode would pick,
+    # possibly from its free tier: Opus 5.5 where Foundry Anthropic is (adrian),
+    # GPT-6.2 Sol elsewhere (ala, irulan). A session's own choice still wins.
+    // (
+      if foundry then
+        {
+          model = "foundry/claude-opus-5-5";
+          small_model = "foundry/claude-opus-5";
+        }
+      else
+        lib.optionalAttrs foundryOpenai { model = "foundry-openai/gpt-6.2-sol"; }
+    )
     // {
 
       # Claude Code's instructions, which opencode 2 no longer reads by itself
