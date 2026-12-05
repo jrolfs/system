@@ -58,11 +58,11 @@ The reasoning behind each area lives in [`documentation/`](documentation).
 | | Name | Hardware | System |
 |---|---|---|---|
 | <img src="media/avatars/ala.png" width="48" alt="" /> | **Ala** | MacBook Air M4 | nix-darwin |
-| <img src="media/avatars/adrian.png" width="48" alt="" /> | **Adrian** | MacBook Air M5, work | nix-darwin, alongside MDM |
+| <img src="media/avatars/adrian.png" width="48" alt="" /> | **Adrian** | MacBook Air M5 | nix-darwin, alongside MDM |
 | <img src="media/avatars/irulan.png" width="48" alt="" /> | **Irulan** | Beelink SEi 12 mini PC | NixOS: home server, and a desktop on the TV |
 | <img src="media/avatars/leia.png" width="48" alt="" /> | **Leia** | QNAP NAS | QTS, not managed here |
 | <img src="media/avatars/yours-truly.png" width="48" alt="" /> | **Yours Truly** | MacBook Air M1, shared | not yet migrated |
-| <img src="media/avatars/newt.png" width="48" alt="" /> | **Newt** | MacBook, work | retired |
+| <img src="media/avatars/newt.png" width="48" alt="" /> | **Newt** | MacBook | retired |
 
 **Leia** runs QNAP's own operating system, which has no place for Nix. Most of
 its services are moving to Irulan, leaving it with the media and the download

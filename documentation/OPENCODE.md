@@ -252,14 +252,14 @@ implements this, and `wt-handoff` and `wt-restore` call it.
 
 ## Automatic permissions
 
-The global default remains `ask`. Static safety denials run first. On personal
-hosts with a TypeSafe key, Jev then handles confident decisions. Its
+The global default remains `ask`. Static safety denials run first. On hosts
+with a TypeSafe key (Ala and Irulan), Jev then handles confident decisions. Its
 `fallbackOnAsk = true` option is provided by the local plugin patch: an `ask`,
 including a low-confidence deny, reaches the immediately following LLM reviewer.
 An explicit deny does not fall through. The option is off unless declared.
 
-The final reviewer is Sonnet on personal hosts and Opus through Foundry on the
-work host. If it asks, or no reviewer can decide, OpenCode prompts the user.
+The final reviewer is Sonnet on Ala and Irulan and Opus through Foundry on
+Adrian. If it asks, or no reviewer can decide, OpenCode prompts the user.
 The reviewer is independent of the model doing the work.
 
 Decisions are logged at `~/.local/state/opencode-auto-mode/decisions.jsonl`.
@@ -270,7 +270,7 @@ conversation's model.
 
 ## Delegated model routing
 
-Where this host has a TypeSafe key and personal provider keys, the Nix-built
+Where a host has a TypeSafe key and direct OpenAI or Anthropic keys, the Nix-built
 `opencode-task-router` selects a model for new built-in `explore` and `general`
 subagent calls. The pool and capability descriptions are declared in
 `modules/home/shared/opencode.nix`:
@@ -299,4 +299,4 @@ itself or change whether the primary agent is allowed to delegate.
 
 Selections appear in the OpenCode server log under `opencode-task-router`, with
 the session, agent, selected model and routing reason, without the task text.
-The Foundry-only work host has no TypeSafe key and does not load this router.
+Adrian has no TypeSafe key and does not load this router.

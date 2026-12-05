@@ -14,14 +14,14 @@ Hosts (`flake.nix`):
 
 | Attribute | Machine |
 |---|---|
-| `darwinConfigurations.ala` | MacBook Air M4, personal |
-| `darwinConfigurations.adrian` | MacBook Air M5, work, MDM-managed |
-| `nixosConfigurations.irulan` | Beelink NUC home server (`x86_64-linux`) |
+| `darwinConfigurations.ala` | Ala (MacBook Air M4) |
+| `darwinConfigurations.adrian` | Adrian (MacBook Air M5, MDM-managed) |
+| `nixosConfigurations.irulan` | Irulan (Beelink NUC home server, `x86_64-linux`) |
 
-`newt` is the retired work laptop that `adrian` replaces. Its attribute is
-commented out in `flake.nix`, but the machine still runs the pre-flake
-configuration (the `pre-flake` branch plus the `macos` homeshick castle), which
-makes it the reference for anything not yet migrated. See documentation/MIGRATION.md.
+The `newt` attribute is commented out in `flake.nix`. Adrian replaced Newt, but
+Newt still runs the pre-flake configuration (the `pre-flake` branch plus the
+`macos` homeshick castle), so it's the reference for anything not yet migrated.
+See documentation/MIGRATION.md.
 
 The migration from homeshick castles and nix channels is still in progress. The
 `private` castle deliberately stays a castle (git-crypt), which is why
@@ -168,6 +168,7 @@ would otherwise have to be rediscovered.
 
 ## Conventions
 
+- Refer to hosts by machine name in docs, comments, and project memory.
 - Flakes only. `nix.nixPath` and the registry are pinned to the flake's inputs
   in `modules/shared/nix.nix`, so `nix shell nixpkgs#foo` resolves to the
   same nixpkgs the system was built from.

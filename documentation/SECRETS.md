@@ -337,18 +337,19 @@ optional `GNUPGHOME`, an optional fingerprint, and `hosts`.
 
 This exists because **GnuPG does not partition secret keys by keyring**:
 `--keyring` selects a public keybox, but secret keys all live in one flat
-`private-keys-v1.d` per `GNUPGHOME`. So `gpg --keyring=fondo.kbx` cannot keep the
-fondo secret key off a work machine — only a separate home can.
+`private-keys-v1.d` per `GNUPGHOME`. On Ala, for example, `gpg --keyring=aux.kbx`
+alone would not isolate the auxiliary secret key from the default GnuPG home.
+Use a separate `GNUPGHOME` instead.
 
-Configured today:
+Configured homes (`aux` is a stand-in for the secondary keyring):
 
 | Keyring | GNUPGHOME | Hosts | Notes |
 |---|---|---|---|
 | `default` | `~/.gnupg` | all | fingerprint `91C155A7…762AC2F3` |
-| `fondo` | `~/.gnupg-fondo` | `newt`, `ala` | no fingerprint → exports every key in that home |
+| `aux` | `~/.gnupg-aux` | `newt`, `ala` | no fingerprint → exports every key in that home |
 
-Access the secondary one with `GNUPGHOME=~/.gnupg-fondo gpg …` (an alias is
-warranted). Don't put `keyring` in `gpg.conf` — that applies globally and
+Access the secondary home with `GNUPGHOME=~/.gnupg-aux gpg …`, substituting its
+actual path. Don't put `keyring` in `gpg.conf`: that applies globally and
 defeats the separation.
 
 ### What a complete keyring capture requires
@@ -420,32 +421,33 @@ them.
   the bootstrap flake (it would have dragged an extra nix-darwin + nixpkgs into
   any consumer's closure).
 - **Not started:** creating the `Secrets` vault, the first export, the
-  `fondo` home migration (see below), wiring the CLI onto `PATH` via the system
+  `aux` home migration (see below), wiring the CLI onto `PATH` via the system
   flake, migrating the remaining secrets, and the prune.
 
-### Migrating `fondo` into its own GNUPGHOME
+### Moving `aux` to its own GnuPG home
 
-The config expects `~/.gnupg-fondo`, but the keys currently live in the default
-home, reachable via `--keyring=fondo.kbx`. One-time move, per fondo key:
+For a key listed in the public keybox `aux.kbx`, move its secret key from the
+default GnuPG home into a separate one. Substitute the configured path and the
+key's full fingerprint. Before deleting anything, back up both the secret key
+and the original public keybox. Repeat for each key:
 
 ```bash
-export FONDO=<fondo-key-fingerprint>
+fingerprint='REPLACE_WITH_FULL_FINGERPRINT'
+aux_home="$HOME/.gnupg-aux"
 
-mkdir -p -m 700 ~/.gnupg-fondo
+mkdir -p -m 700 "$aux_home"
 
 # Move: export from the default home, import into the new one.
-gpg --armor --export-secret-keys "$FONDO" \
-  | GNUPGHOME=~/.gnupg-fondo gpg --batch --import
+gpg --armor --export-secret-keys "$fingerprint" \
+  | GNUPGHOME="$aux_home" gpg --batch --import
 
 # Verify it landed before removing anything.
-GNUPGHOME=~/.gnupg-fondo gpg -K
+GNUPGHOME="$aux_home" gpg -K "$fingerprint"
 
 # Only then remove from the default home (secret first, then public).
-gpg --delete-secret-keys "$FONDO"
-gpg --delete-keys "$FONDO"
+gpg --delete-secret-keys "$fingerprint"
+gpg --delete-keys "$fingerprint"
 ```
 
-Then `bootstrap secrets gpg export fondo` records it. Keep a backup of the
-original `fondo.kbx` until the new home is verified — `--delete-secret-keys` is
-not reversible.
-
+Then `bootstrap secrets gpg export aux` records it. Replace `aux` with the
+configured keyring name.
