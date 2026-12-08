@@ -276,6 +276,10 @@ in
         # The padding handling the neovim config gives nvim, for the same
         # panes (jrolfs/neovim, kitty-padding.lua).
         { package = "${paddingPlugin}"; }
+
+        # Per-client Unix socket, not a server plugin. The renderer lives in
+        # the patched full TUI so the pager uses the same rows and theme.
+        { package = "${pkgs.kitty-scrollback-local}/integrations/opencode"; }
       ];
     };
 

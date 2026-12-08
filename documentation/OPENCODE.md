@@ -141,6 +141,72 @@ How the two clients see each other:
 `opencode acp` has no shared mode upstream. `--service` and `--continue` come
 from `overlays/opencode/acp-shared-service.patch`.
 
+## Browse a conversation in Kitty or Rex
+
+Press **Ctrl+S**, then **]** in the source pane. The Neovim overlay opens over
+that pane and shows the full OpenCode transcript with the TUI's Markdown,
+colors, and tool rows. For Claude Code it reads only the session that matches
+the pane's foreground process. If it cannot identify the session or get a
+snapshot, it shows the terminal's own scrollback instead. Inline images are
+not transferred.
+
+Use normal Neovim navigation (`gg`, `/`, `G`) and yank plain text. In a visual
+selection, **Shift+Enter** inserts without submitting. **Ctrl+Enter** runs an
+OpenCode selection in shell mode without changing the prompt draft. It is
+disabled for Claude Code. **Ctrl+C** closes the overlay and restores focus.
+In the shell, **Ctrl+L** moves the visible output into scrollback and keeps
+the draft. Rex does not bind **Ctrl+S**, then **[** because its capture API
+cannot restrict the view to the last command. Kitty retains that binding.
+
+### Activation and preview cleanup
+
+The shared macOS config enables this on Ala and Adrian. nix-darwin installs
+the `rex-app` Homebrew cask and manages the pane header, toolbar, and true-color
+preferences. Home Manager generates the Rex palette from the same pinned Kitty
+theme, but Rex still needs a one-time import on each Mac. The two patches in
+`overlays/` carry the viewer and renderer changes, so neither machine needs a
+preview checkout or an unpublished fork.
+
+Both the patched OpenCode client and the Nix-packaged viewer are needed. A
+Home Manager activation installs the Kitty and Rex bindings, the viewer-only
+Neovim init, and the OpenCode CLI plugin. It does not require restarting the
+shared OpenCode service. Keep existing panes running and test from a new pane
+with the patched `opencode` on `PATH`. The renderer is in the client binary,
+so `/reload` in an older client cannot enable it.
+
+1. Review the system diff before switching: a switch includes other changes
+   in the checkout. Home Manager backs up colliding unmanaged files under
+   `~/.home-manager-backups/`, including the preview `rex/init.lua` and
+   `opencode/cli.json` if present.
+2. Test Kitty first. Use its normal config, not
+   `~/.config/kitty-local/scrollback.conf` or the standalone preview launcher.
+   Keep those overrides as backups until a fresh Kitty window opens the
+   packaged viewer and **Ctrl+L** preserves the draft.
+3. In Rex, use **Reload Config** or `rex config reload`. Open a new shell to
+   load its **Ctrl+L** widget, then launch a new OpenCode client in that shell.
+   If using an existing idle Zsh prompt, `source ~/.config/zsh/init/rex.zsh`
+   loads just the widget. Check that neither `REX_CONFIG` nor
+   `OPENCODE_CLI_CONFIG_CONTENT` still points to a preview checkout.
+4. In Rex, use **Import Theme File** to import and select
+   `~/.config/rex/themes/gruvbox-material-dark-soft-kitty`. The CLI equivalent,
+   if Remote Control is already enabled, is:
+
+   ```sh
+   rex -C CLIENT do client.theme.import \
+     path="${XDG_CONFIG_HOME:-$HOME/.config}/rex/themes/gruvbox-material-dark-soft-kitty"
+   ```
+
+   Confirm **Force theme palette for text** is off in **Settings → Terminal →
+   Colors**. The generated theme matches Kitty's palette, but remapping RGB
+   text can still tint OpenCode's neutral grays. Leave OpenCode on `system`.
+   The nix-darwin preferences hide pane headers and keep the toolbar visible.
+
+If an OpenCode overlay shows only recent output, verify that the source
+pane's foreground PID has a snapshot at `~/.cache/ksb/oc-PID.sock`. The
+`/snapshot` response must contain `ansi`, not just a flattened transcript.
+`OPENCODE_LOCAL_SCROLLBACK=0` on a new client disables that renderer and
+leaves terminal scrollback available.
+
 ## Continue a Claude conversation
 
 `resume-claude` opens the same Bun/React/Ink picker as `resume-zed`, but includes

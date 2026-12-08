@@ -1,0 +1,870 @@
+diff --git a/integrations/opencode/tui.ts b/integrations/opencode/tui.ts
+new file mode 100644
+index 0000000..2575819
+--- /dev/null
++++ b/integrations/opencode/tui.ts
+@@ -0,0 +1,94 @@
++import { Plugin } from '@opencode/plugin/tui'
++import { randomUUID } from 'node:crypto'
++import { lstatSync, mkdirSync, unlinkSync } from 'node:fs'
++import { createServer } from 'node:http'
++import { homedir } from 'node:os'
++import { join } from 'node:path'
++
++const snapshotKey = Symbol.for('opencode.local.scrollback.render')
++const bridge = process as typeof process & {
++  [snapshotKey]?: (sessionID: string, signal: AbortSignal) => Promise<string>
++}
++
++export default Plugin.define({
++  id: 'local.scrollback',
++  setup(context) {
++    if (!process.stdout.isTTY || !process.getuid) return
++    const directory = join(homedir(), '.cache', 'ksb')
++    mkdirSync(directory, { recursive: true, mode: 0o700 })
++    const stat = lstatSync(directory)
++    if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0) return
++    const path = join(directory, `oc-${process.pid}.sock`)
++    const stale = lstatSync(path, { throwIfNoEntry: false })
++    if (stale) {
++      // This pathname belongs to this PID, including across plugin reloads.
++      if (!stale.isSocket() || stale.uid !== process.getuid()) return
++      unlinkSync(path)
++    }
++
++    const generation = randomUUID()
++    const activeSession = () => {
++      const route = context.ui.router.current()
++      return route.type === 'session' ? route.sessionID : undefined
++    }
++    const server = createServer(async (request, response) => {
++      const reply = (value: object) => {
++        response.setHeader('Content-Type', 'application/json')
++        response.end(JSON.stringify(value))
++      }
++      try {
++        const sessionID = activeSession()
++        if (!sessionID) return reply({ error: 'No active OpenCode conversation' })
++        const render = bridge[snapshotKey]
++        if (!render) return reply({ error: 'OpenCode transcript renderer is unavailable' })
++        const invoke = typeof context.client.session.shell === 'function'
++        if (request.method === 'GET' && request.url === '/active') {
++          return reply({ sessionID, generation })
++        }
++        if (request.method === 'GET' && request.url === '/snapshot') {
++          const controller = new AbortController()
++          response.once('close', () => controller.abort())
++          try {
++            const ansi = await render(sessionID, AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]))
++            if (activeSession() !== sessionID || bridge[snapshotKey] !== render) {
++              return reply({ error: 'OpenCode changed sessions' })
++            }
++            return reply({ sessionID, generation, invoke, ansi })
++          } catch (error) {
++            if (!response.destroyed) return reply({ error: error instanceof Error ? error.message : 'Rendering failed' })
++            return
++          }
++        }
++        if (request.method === 'POST' && request.url === '/invoke' && invoke) {
++          const chunks: Buffer[] = []
++          let length = 0
++          for await (const chunk of request) {
++            length += chunk.length
++            if (length > 65536) return reply({ error: 'Command is too long' })
++            chunks.push(chunk)
++          }
++          const input = JSON.parse(Buffer.concat(chunks).toString('utf8'))
++          if (input.generation !== generation || input.sessionID !== sessionID || activeSession() !== sessionID || bridge[snapshotKey] !== render) {
++            return reply({ error: 'The active OpenCode conversation changed; reopen the viewer' })
++          }
++          if (typeof input.command !== 'string' || !input.command.trim()) {
++            return reply({ error: 'No shell command to invoke' })
++          }
++          // The session shell API does not read or submit the TUI's composer.
++          await context.client.session.shell({ sessionID, command: input.command })
++          return reply({ ok: true })
++        }
++        return reply({ error: 'Unknown scrollback request' })
++      } catch {
++        return reply({ error: 'OpenCode could not complete the scrollback request' })
++      }
++    })
++    // Do not expose the bridge over TCP or keep the TUI alive at shutdown.
++    server.on('error', () => server.close())
++    server.listen(path).unref()
++    return () => {
++      server.close()
++      server.closeAllConnections()
++    }
++  },
++})
+diff --git a/lua/kitty-scrollback/api.lua b/lua/kitty-scrollback/api.lua
+index 5d13b88..6f0df4e 100644
+--- a/lua/kitty-scrollback/api.lua
++++ b/lua/kitty-scrollback/api.lua
+@@ -39,7 +39,7 @@ end
+ ---window contents in Kitty. Otherwise, no operation
+ M.execute_command = function()
+   if vim.api.nvim_get_current_buf() == p.paste_bufid then
+-    ksb_kitty_cmds.send_paste_buffer_text_to_kitty_and_quit(true)
++    M.send_paste_buffer(true)
+   end
+ end
+ 
+@@ -47,18 +47,38 @@ end
+ ---window contents to Kitty. Otherwise, no operation
+ M.paste_command = function()
+   if vim.api.nvim_get_current_buf() == p.paste_bufid then
+-    ksb_kitty_cmds.send_paste_buffer_text_to_kitty_and_quit(false)
++    M.send_paste_buffer(false)
+   end
+ end
+ 
++local function send_lines(lines, invoke)
++  if p.kitty_data.harness_aware then
++    if not p.harness_view then
++      return
++    end
++    local ok, message = require('kitty-scrollback.harness').send(p.terminal, p.harness_view, lines, invoke)
++    if ok then
++      ksb_util.quitall()
++    else
++      vim.notify(message, vim.log.levels.WARN)
++    end
++  else
++    ksb_kitty_cmds.send_lines_to_kitty_and_quit(lines, invoke)
++  end
++end
++
++M.send_paste_buffer = function(invoke)
++  send_lines(vim.api.nvim_buf_get_lines(p.paste_bufid, 0, -1, false), invoke)
++end
++
+ M.paste_visual_command = function()
+   local visual_selection_lines = ksb_util.clear_yank_autocommand_and_get_visual_selection()
+-  ksb_kitty_cmds.send_lines_to_kitty_and_quit(visual_selection_lines, false)
++  send_lines(visual_selection_lines, false)
+ end
+ 
+ M.execute_visual_command = function()
+   local visual_selection_lines = ksb_util.clear_yank_autocommand_and_get_visual_selection()
+-  ksb_kitty_cmds.send_lines_to_kitty_and_quit(visual_selection_lines, true)
++  send_lines(visual_selection_lines, true)
+ end
+ 
+ ---If the current buffer is the paste buffer, toggle the footer window
+@@ -292,6 +312,9 @@ end
+ --- If the first attempt to close fails, then list all Kitty windows to see if window exists
+ --- If the window does exist, then reattempt to close the window and report error on failure
+ M.close_kitty_loading_window = function()
++  if p.rex_commands then
++    return
++  end
+   ksb_kitty_cmds.wait_kitty_loading_window()
+   local close_ok, close_result = ksb_kitty_cmds.close_kitty_loading_window(true)
+   if not close_ok then
+diff --git a/lua/kitty-scrollback/autocommands.lua b/lua/kitty-scrollback/autocommands.lua
+index 5626dd3..3014094 100644
+--- a/lua/kitty-scrollback/autocommands.lua
++++ b/lua/kitty-scrollback/autocommands.lua
+@@ -1,7 +1,6 @@
+ ---@mod kitty-scrollback.autocommands
+ local ksb_footer_win = require('kitty-scrollback.footer_win')
+ local ksb_hl = require('kitty-scrollback.highlights')
+-local ksb_kitty_cmds = require('kitty-scrollback.kitty_commands')
+ local ksb_util = require('kitty-scrollback.util')
+ local ksb_win = require('kitty-scrollback.windows')
+ 
+@@ -55,7 +54,7 @@ M.set_paste_buffer_write_autocmd = function()
+     pattern = '*.ksb_pastebuf',
+     callback = function(paste_event)
+       if paste_event.buf == p.paste_bufid then
+-        ksb_kitty_cmds.send_paste_buffer_text_to_kitty_and_quit(false)
++        require('kitty-scrollback.api').send_paste_buffer(false)
+       end
+     end,
+   })
+@@ -78,7 +77,9 @@ M.set_scrollback_buffer_enter_autocmd = function()
+     ),
+     pattern = { '*.ksb_errorbuf' },
+     callback = function()
+-      ksb_kitty_cmds.close_kitty_loading_window(true)
++      if not p.rex_commands then
++        require('kitty-scrollback.kitty_commands').close_kitty_loading_window(true)
++      end
+     end,
+   })
+ end
+diff --git a/lua/kitty-scrollback/harness.lua b/lua/kitty-scrollback/harness.lua
+new file mode 100644
+index 0000000..9fc1c78
+--- /dev/null
++++ b/lua/kitty-scrollback/harness.lua
+@@ -0,0 +1,181 @@
++local terminal = require('kitty-scrollback.terminal')
++local M = {}
++
++local function opencode(pid, endpoint, body)
++  local directory = vim.uv.os_homedir() .. '/.cache/ksb'
++  local stat = vim.uv.fs_lstat(directory)
++  if not stat or stat.type ~= 'directory' or stat.uid ~= vim.uv.getuid() or bit.band(stat.mode, 63) ~= 0 then
++    return
++  end
++  local socket = ('%s/oc-%d.sock'):format(directory, pid)
++  local socket_stat = vim.uv.fs_lstat(socket)
++  if not socket_stat or socket_stat.type ~= 'socket' or socket_stat.uid ~= stat.uid then
++    return
++  end
++  local timeout = endpoint == 'snapshot' and 10 or (body and 5 or 2)
++  local argv = {
++    'curl', '-q', '--silent', '--noproxy', '*', '--unix-socket', socket,
++    '--max-time', tostring(timeout), 'http://localhost/' .. endpoint,
++  }
++  if body then
++    vim.list_extend(argv, { '--header', 'Content-Type: application/json', '--data-binary', '@-' })
++  end
++  return terminal.json(terminal.run(argv, body and vim.json.encode(body), timeout * 1000 + 100))
++end
++
++local function claude_session(pid)
++  -- A session listed by this CLI is live. Match its PID, never its cwd or mtime.
++  local sessions = terminal.json(terminal.run({ 'claude', 'agents', '--json' })) or {}
++  for _, session in ipairs(sessions) do
++    if session.kind == 'interactive' and session.pid == pid
++      and type(session.sessionId) == 'string' and session.sessionId:match('^[%x-]+$') then
++      return session.sessionId
++    end
++  end
++end
++
++local function claude_turns(session_id)
++  local config = vim.env.CLAUDE_CONFIG_DIR or vim.uv.os_homedir() .. '/.claude'
++  local paths = vim.fn.globpath(config .. '/projects', '*/' .. session_id .. '.jsonl', false, true)
++  if #paths ~= 1 then
++    return
++  end
++  local file = io.open(paths[1], 'r')
++  if not file then
++    return
++  end
++  local records, tip = {}, nil
++  for line in file:lines() do
++    -- Claude may be appending the last record while we read.
++    local row = terminal.json(line)
++    if row and not row.isSidechain and type(row.uuid) == 'string' then
++      records[row.uuid] = row
++      if (row.type == 'user' or row.type == 'assistant') and row.sessionId == session_id then
++        tip = row.uuid
++      end
++    end
++  end
++  file:close()
++
++  local reverse, seen = {}, {}
++  while tip and records[tip] and not seen[tip] do
++    local row = records[tip]
++    seen[tip] = true
++    if (row.type == 'user' or row.type == 'assistant') and row.message and not row.isMeta and not row.isCompactSummary then
++      local content, parts = row.message.content, {}
++      if type(content) == 'string' then
++        parts[1] = content
++      elseif type(content) == 'table' then
++        for _, part in ipairs(content) do
++          if part.type == 'text' and type(part.text) == 'string' then
++            table.insert(parts, part.text)
++          elseif part.type == 'tool_use' and type(part.name) == 'string' then
++            table.insert(parts, '[' .. part.name .. ']')
++          end
++        end
++      end
++      if #parts > 0 then
++        table.insert(reverse, { role = row.type == 'user' and 'You' or 'Claude', text = table.concat(parts, '\n\n') })
++      end
++    end
++    tip = row.parentUuid
++  end
++  local turns = {}
++  for i = #reverse, 1, -1 do
++    table.insert(turns, reverse[i])
++  end
++  return turns
++end
++
++local adapters = {
++  opencode = {
++    snapshot = function(source)
++      local snapshot = opencode(source.pid, 'snapshot')
++      return snapshot and snapshot.sessionID and type(snapshot.ansi) == 'string' and snapshot.ansi ~= '' and snapshot or nil
++    end,
++    current = function(source, snapshot)
++      local active = opencode(source.pid, 'active')
++      return active and active.sessionID == snapshot.sessionID and active.generation == snapshot.generation
++    end,
++    invoke = function(source, snapshot, text)
++      local command = text:gsub('^%s*!', '', 1)
++      local result = opencode(source.pid, 'invoke', {
++        command = command, sessionID = snapshot.sessionID, generation = snapshot.generation,
++      })
++      return result and result.ok, result and result.error
++        or 'OpenCode did not confirm delivery. Check the session before trying again.'
++    end,
++  },
++  claude = {
++    snapshot = function(source)
++      local id = claude_session(source.pid)
++      return id and { sessionID = id, turns = claude_turns(id) } or nil
++    end,
++    current = function(source, snapshot)
++      return claude_session(source.pid) == snapshot.sessionID
++    end,
++  },
++}
++
++function M.open(source)
++  local kind = terminal.kind(source)
++  local adapter = adapters[kind]
++  return { source = source, kind = kind, adapter = adapter, snapshot = adapter and adapter.snapshot(source) }
++end
++
++function M.render(view, buffer, on_ready)
++  local ansi = view.snapshot and view.snapshot.ansi
++  if type(ansi) == 'string' and ansi ~= '' then
++    local channel = vim.api.nvim_open_term(buffer, { force_crlf = false })
++    vim.api.nvim_chan_send(channel, ansi)
++    -- Like Rex capture, wait for Neovim's terminal to publish its text rows.
++    vim.defer_fn(on_ready, 50)
++    return true
++  end
++  local turns = view.snapshot and view.snapshot.turns
++  if not turns or #turns == 0 then
++    return false
++  end
++  local lines = {}
++  for _, turn in ipairs(turns) do
++    if type(turn.text) == 'string' and type(turn.role) == 'string' then
++      table.insert(lines, turn.role .. ':')
++      local text = turn.text:gsub('\r\n', '\n'):gsub('[%z\1-\8\11-\31\127]', '')
++      vim.list_extend(lines, vim.split(text, '\n', { plain = true }))
++      table.insert(lines, '')
++    end
++  end
++  if #lines == 0 then
++    return false
++  end
++  vim.bo[buffer].buftype = 'nofile'
++  vim.api.nvim_buf_set_lines(buffer, 0, -1, false, lines)
++  vim.bo[buffer].modifiable = false
++  vim.bo[buffer].readonly = true
++  on_ready()
++  return true
++end
++
++function M.send(transport, view, lines, invoke)
++  local text = table.concat(lines, '\n')
++  if text == '' or text:find('[%z\1-\8\11-\31\127]') then
++    return nil, 'No text to send, or the selection contains terminal control characters'
++  end
++  if invoke and view.kind ~= 'shell' and not (view.snapshot and view.snapshot.invoke) then
++    local reason = view.kind == 'claude' and ': use Claude Code’s ! mode manually' or ''
++    return nil, 'Invoke is disabled for this pane' .. reason
++  end
++  local source = transport.source()
++  if not view.source or not source or view.source.pid ~= source.pid or view.source.name ~= source.name then
++    return nil, 'The source foreground process changed or is unavailable; reopen the viewer'
++  end
++  if invoke and view.adapter then
++    return view.adapter.invoke(source, view.snapshot, text)
++  end
++  if view.snapshot and not view.adapter.current(source, view.snapshot) then
++    return nil, 'The source conversation changed; reopen the viewer'
++  end
++  return transport.send(invoke and 'submit' or 'insert', text, source)
++end
++
++return M
+diff --git a/lua/kitty-scrollback/highlights.lua b/lua/kitty-scrollback/highlights.lua
+index d972d12..3d53d5d 100644
+--- a/lua/kitty-scrollback/highlights.lua
++++ b/lua/kitty-scrollback/highlights.lua
+@@ -171,6 +171,12 @@ M.setup = function(private, options)
+   p = private
+   opts = options ---@diagnostic disable-line: unused-local
+   p.orig_normal_hl = vim.api.nvim_get_hl(0, { name = 'Normal', link = false })
++  if p.rex_commands then
++    p.kitty_colors = {}
++    p.kitty_colors.foreground = fg_or_fallback(p.orig_normal_hl)
++    p.kitty_colors.background = bg_or_fallback(p.orig_normal_hl)
++    return true
++  end
+   if M.has_default_or_vim_colorscheme() then
+     -- clear Normal highlight to avoid flicker when bg color is set
+     vim.api.nvim_set_hl(0, 'Normal', {})
+diff --git a/lua/kitty-scrollback/launch.lua b/lua/kitty-scrollback/launch.lua
+index 990ab72..86bc54e 100644
+--- a/lua/kitty-scrollback/launch.lua
++++ b/lua/kitty-scrollback/launch.lua
+@@ -47,6 +47,9 @@ local M = {}
+ ---@field kitty_version table kitty version
+ ---@field kitty_path string kitty executable path
+ ---@field shell string kitty shell program to execute
++---@field rex_source string|nil source Rex block ID
++---@field rex_path string|nil Rex CLI executable path
++---@field harness_aware boolean|nil detect the foreground harness
+ 
+ ---@class KsbPrivate
+ ---@field orig_columns number
+@@ -56,6 +59,9 @@ local M = {}
+ ---@field kitty_loading_proc vim.SystemObj|nil the background launch of the kitty overlay loading window, the window is closed by matching a kitty user variable
+ ---@field kitty_colors table
+ ---@field kitty_data KsbKittyData
++---@field rex_commands table|nil
++---@field terminal table
++---@field harness_view table|nil
+ ---@field paste_winid integer|nil the window ID of the paste window
+ ---@field paste_bufid integer|nil the buffer ID of the paste window
+ ---@field footer_winid integer|nil the window ID of the paste window footer
+@@ -229,6 +235,9 @@ M.setup = function(kitty_data_str)
+ 
+   p.kitty_data = vim.fn.json_decode(kitty_data_str)
+   load_requires() -- must be after p.kitty_data initialized
++  if p.kitty_data.rex_source then
++    p.rex_commands = require('kitty-scrollback.rex_commands')
++  end
+ 
+   -- if a config at the first index found, that will be applied to all configurations regardless of prefix
+   -- if a config name is prefixed 'ksb_builtin_', the user's config will be merged with configs/builtin.lua
+@@ -255,7 +264,15 @@ M.setup = function(kitty_data_str)
+   if config_name:match('^ksb_builtin_.*') then
+     builtin_opts = config_to_opts(require('kitty-scrollback.configs.builtin')[config_name])
+   end
+-  opts = vim.tbl_deep_extend('force', ksb_configs_defaults, global_opts, builtin_opts, user_opts)
++  local terminal_defaults = p.kitty_data.harness_aware and { status_window = { enabled = false } } or {}
++  opts = vim.tbl_deep_extend(
++    'force',
++    ksb_configs_defaults,
++    terminal_defaults,
++    global_opts,
++    builtin_opts,
++    user_opts
++  )
+ 
+   ksb_health.setup(p, opts)
+   if opts.checkhealth then
+@@ -267,7 +284,7 @@ M.setup = function(kitty_data_str)
+     ksb_health.display_version_error()
+     ksb_util.quitall()
+   end
+-  if not ksb_health.check_kitty_version(true) then
++  if not p.rex_commands and not ksb_health.check_kitty_version(true) then
+     local prompt_msg = 'kitty-scrollback.nvim: Fatal error, on version kitty '
+       .. table.concat(p.kitty_data.kitty_version, '.')
+       .. '.\n\n'
+@@ -277,11 +294,17 @@ M.setup = function(kitty_data_str)
+     ksb_util.quitall()
+   end
+ 
+-  set_env()
++  if not p.rex_commands then
++    set_env()
++  end
+   set_options()
+ 
+   ksb_util.setup(p, opts)
+   ksb_kitty_cmds.setup(p, opts)
++  if p.rex_commands then
++    p.rex_commands.setup(p, opts)
++  end
++  p.terminal = require('kitty-scrollback.terminal').create(p.kitty_data, ksb_kitty_cmds, p.rex_commands)
+   ksb_win.setup(p, opts)
+   ksb_footer_win.setup(p, opts)
+   ksb_autocmds.setup(p, opts)
+@@ -291,7 +314,9 @@ M.setup = function(kitty_data_str)
+   local ok = ksb_hl.setup(p, opts)
+   if ok then
+     ksb_hl.set_highlights()
+-    ksb_kitty_cmds.open_kitty_loading_window(ksb_hl.get_highlights_as_env()) -- must be after opts and set highlights
++    if not p.rex_commands then
++      ksb_kitty_cmds.open_kitty_loading_window(ksb_hl.get_highlights_as_env()) -- must be after opts and set highlights
++    end
+     if ksb_hl.has_default_or_vim_colorscheme() then
+       vim.api.nvim_set_hl(0, 'Normal', p.orig_normal_hl)
+     end
+@@ -356,16 +381,27 @@ M.launch = function()
+     ksb_autocmds.load_autocmds()
+ 
+     vim.schedule(function()
+-      ksb_kitty_cmds.get_text_term(get_text_opts(), function()
+-        ksb_kitty_cmds.signal_winchanged_to_kitty_child_process()
+-        if opts.kitty_get_text.extent == 'screen' or opts.kitty_get_text.extent == 'all' then
+-          set_cursor_position(p.kitty_data)
++      local function on_ready(buffered, name)
++        if buffered then
++          -- Capture has no source cursor position. Anchor the paste window near
++          -- the last nonblank line instead of using Kitty's screen coordinates.
++          vim.fn.cursor(vim.fn.line('$'), 1)
++          local line = vim.fn.search('\\S', 'bcnw')
++          vim.fn.cursor(math.max(line, 1), 1)
++          vim.cmd.normal({ 'zb', bang = true })
++          p.pos = { cursor_line = vim.fn.line('.'), win_first_line = vim.fn.line('w0'), col = 0 }
++        else
++          ksb_kitty_cmds.signal_winchanged_to_kitty_child_process()
++          if opts.kitty_get_text.extent == 'screen' or opts.kitty_get_text.extent == 'all' then
++            set_cursor_position(p.kitty_data)
++          end
+         end
+         ksb_win.show_status_window()
+ 
+         -- improve buffer name to avoid displaying complex command to user
+         local term_buf_name = vim.api.nvim_buf_get_name(p.bufid)
+-        term_buf_name = term_buf_name:gsub('^(term://.-:).*', '%1kitty-scrollback.nvim')
++        term_buf_name = name
++          or term_buf_name:gsub('^(term://.-:).*', '%1kitty-scrollback.nvim')
+         vim.api.nvim_buf_set_name(p.bufid, term_buf_name)
+         vim.api.nvim_set_option_value(
+           'winhighlight',
+@@ -377,9 +413,9 @@ M.launch = function()
+         )
+ 
+         local alternate_file_bufnr = vim.fn.bufnr('#')
+-        if alternate_file_bufnr > 0 then
++        if not buffered and alternate_file_bufnr > 0 then
+           vim.api.nvim_buf_delete(alternate_file_bufnr, { force = true }) -- delete alt buffer after rename
+-        else
++        elseif not buffered then
+           ksb_util.display_error({
+             [[- ERROR alternate file not found]],
+             [[  `vim.fn.bufnr('#')` is ]]
+@@ -403,7 +439,7 @@ M.launch = function()
+         vim.api.nvim_set_option_value('filetype', 'kitty-scrollback', {
+           buf = p.bufid,
+         })
+-        if opts.scrollback_tempfile then
++        if opts.scrollback_tempfile and not (p.harness_view and name == 'conversation://' .. p.harness_view.kind) then
+           local tempfile, ok = ksb_util.create_tempfile(p.bufid, term_buf_name)
+           if ok then
+             vim.api.nvim_buf_set_name(p.bufid, tempfile)
+@@ -445,6 +481,23 @@ M.launch = function()
+         if block_input_timer then
+           vim.fn.timer_stop(block_input_timer)
+         end
++      end
++      if p.kitty_data.harness_aware then
++        local harness = require('kitty-scrollback.harness')
++        p.harness_view = harness.open(p.terminal.source())
++        if harness.render(p.harness_view, p.bufid, function()
++          on_ready(true, 'conversation://' .. p.harness_view.kind)
++        end) then
++          return
++        end
++      end
++      p.terminal.capture(get_text_opts(), function()
++        on_ready(p.terminal.buffered_capture, p.rex_commands and 'term://rex-scrollback.nvim' or nil)
++      end, function(message)
++        if block_input_timer then
++          vim.fn.timer_stop(block_input_timer)
++        end
++        ksb_util.display_error({ 'Rex capture failed: ' .. message })
+       end)
+     end)
+     if
+diff --git a/lua/kitty-scrollback/rex_commands.lua b/lua/kitty-scrollback/rex_commands.lua
+new file mode 100644
+index 0000000..f83c1bd
+--- /dev/null
++++ b/lua/kitty-scrollback/rex_commands.lua
+@@ -0,0 +1,90 @@
++local M = {}
++local terminal = require('kitty-scrollback.terminal')
++local p
++local opts
++
++M.setup = function(private, options)
++  p = private
++  opts = options
++end
++
++local function argv(...)
++  return { p.kitty_data.rex_path, '--autostart=false', ... }
++end
++
++M.source = function()
++  local info = terminal.json(terminal.run(argv('block', 'call', '-b', p.kitty_data.rex_source, 'process')))
++  local foreground = info and info.foreground
++  if foreground and foreground.pid then
++    return {
++      pid = foreground.pid,
++      name = foreground.name,
++      names = vim.tbl_filter(function(name) return name ~= '' end, {
++        foreground.script or '', foreground.argv0 or '', foreground.name or '',
++      }),
++    }
++  end
++end
++
++M.get_text_term = function(on_ready, on_error)
++  if opts.kitty_get_text.extent ~= 'all' then
++    on_error('Rex only supports the full scrollback extent')
++    return
++  end
++  local command = argv(
++    'capture', '-b', p.kitty_data.rex_source, '--trim', '--unwrap',
++    '--format=' .. (opts.kitty_get_text.ansi and 'vt' or 'text')
++  )
++  vim.system(command, { timeout = 30000 }, function(result)
++    vim.schedule(function()
++      if result.code ~= 0 then
++        on_error(vim.trim(result.stderr or ''))
++        return
++      end
++      if not vim.api.nvim_buf_is_valid(p.bufid) then
++        return
++      end
++      local chan = vim.api.nvim_open_term(p.bufid, { force_crlf = false })
++      -- Rex emits CRLF between rows and adds a final LF for the CLI. Feeding
++      -- that last LF to the terminal would add an empty line after the prompt.
++      local text = (result.stdout or ''):gsub('\r?\n$', ''):gsub('\r?\n', '\r\n')
++      if text ~= '' then
++        vim.api.nvim_chan_send(chan, text)
++      end
++      -- The terminal coalesces updates before flushing its lines to the buffer.
++      vim.defer_fn(on_ready, 50)
++    end)
++  end)
++end
++
++M.send = function(action, text, expected)
++  local source = p.kitty_data.rex_source
++  local modes = terminal.json(terminal.run(argv('block', 'call', '-b', source, 'modes')))
++  local current = M.source()
++  if not modes or not current or current.pid ~= expected.pid or current.name ~= expected.name then
++    return nil, 'The source foreground process changed or is unavailable; reopen the viewer'
++  end
++  local bracketed = vim.iter(modes.modes or {}):any(function(mode)
++    return mode.name == 'bracketed_paste' and mode.set
++  end)
++  if not bracketed and (terminal.kind(current) ~= 'shell' or text:find('[\n\t]')) then
++    return nil, 'The source needs bracketed paste for this input'
++  end
++
++  local command = argv('send', '-b', source)
++  if action == 'submit' then
++    if terminal.kind(current) ~= 'shell' or modes.screen ~= 'primary' then
++      return nil, 'The source pane is not an ordinary shell'
++    end
++    table.insert(command, '--submit')
++  elseif bracketed then
++    -- Unlike --submit, plain `rex send` does not add paste markers.
++    text = '\27[200~' .. text .. '\27[201~'
++  end
++  if not terminal.run(command, text) then
++    return nil, 'Rex could not confirm delivery to the source pane'
++  end
++  return true
++end
++
++return M
+diff --git a/lua/kitty-scrollback/terminal.lua b/lua/kitty-scrollback/terminal.lua
+new file mode 100644
+index 0000000..460a439
+--- /dev/null
++++ b/lua/kitty-scrollback/terminal.lua
+@@ -0,0 +1,77 @@
++local M = {}
++
++function M.run(command, stdin, timeout)
++  local ok, result = pcall(function()
++    return vim.system(command, { stdin = stdin, timeout = timeout or 2000 }):wait()
++  end)
++  if ok and result.code == 0 then
++    return result.stdout or ''
++  end
++end
++
++function M.json(text)
++  if text then
++    local ok, value = pcall(vim.json.decode, text, { luanil = { object = true, array = true } })
++    if ok and type(value) == 'table' then
++      return value
++    end
++  end
++end
++
++local shells = { bash = true, dash = true, fish = true, ksh = true, nu = true, sh = true, zsh = true }
++
++function M.kind(source)
++  if not source or not source.pid then
++    return 'unknown'
++  end
++  for _, value in ipairs(source.names or { source.name }) do
++    local name = vim.fs.basename(value):gsub('^-', '')
++    if name == 'opencode' or name == '.opencode-wrapped' then
++      return 'opencode'
++    elseif name == 'claude' or name == '.claude-wrapped' then
++      return 'claude'
++    elseif shells[name] then
++      return 'shell'
++    end
++  end
++  return 'unknown'
++end
++
++function M.create(data, kitty, rex)
++  if data.rex_source then
++    return {
++      source = rex.source,
++      capture = function(_, ready, failed)
++        rex.get_text_term(ready, failed)
++      end,
++      send = rex.send,
++      buffered_capture = true,
++    }
++  end
++
++  local function source_kitten(...)
++    return M.json(M.run({
++      data.kitty_path, '@', 'kitten', '--match=id:' .. data.window_id,
++      data.ksb_dir .. '/python/kitty_scrollback_source.py', ...,
++    }))
++  end
++
++  return {
++    source = function()
++      local source = source_kitten()
++      return source and source.pid and source or nil
++    end,
++    capture = function(options, ready)
++      kitty.get_text_term(options, ready)
++    end,
++    send = function(action, text, source)
++      if #text > 65536 then
++        return nil, 'Kitty input is limited to 64 KiB per paste'
++      end
++      local result = source_kitten(action, tostring(source.pid), source.name, vim.base64.encode(text))
++      return result and result.ok, result and result.error or 'Kitty could not confirm delivery to the source pane'
++    end,
++  }
++end
++
++return M
+diff --git a/python/kitty_scrollback_nvim.py b/python/kitty_scrollback_nvim.py
+index fc7a9bb..cb9c6f1 100755
+--- a/python/kitty_scrollback_nvim.py
++++ b/python/kitty_scrollback_nvim.py
+@@ -154,13 +154,20 @@ def handle_result(args: List[str],
+             return
+ 
+         config = parse_config(args)
++        kitten_args = args[:args.index('--nvim-args')] if '--nvim-args' in args else args
++        harness_aware = '--harness-aware' in kitten_args
+         cwd = parse_cwd(args, w.child.foreground_cwd)
+         env = parse_env(args)
+         kitty_data_str = pipe_data(w,
+                                    target_window_id,
+                                    config,
+                                    kitty_path)
++        if harness_aware:
++            kitty_data_str['harness_aware'] = True
+         kitty_data = json.dumps(kitty_data_str)
++        lua_delimiter = '='
++        while f']{lua_delimiter}]' in kitty_data or f']{lua_delimiter}]' in ksb_dir:
++            lua_delimiter += '='
+ 
+         if w.title.startswith('kitty-scrollback.nvim'):
+             print(
+@@ -186,9 +193,9 @@ def handle_result(args: List[str],
+             '  group = vim.api.nvim_create_augroup([[KittyScrollBackNvimVimEnter]], { clear = true }),'
+             '  pattern = [[*]],'
+             '  callback = function()'
+-            f'  vim.opt.runtimepath:append([[{ksb_dir}]])'
++             f'  vim.opt.runtimepath:prepend([{lua_delimiter}[{ksb_dir}]{lua_delimiter}])'
+             '   vim.api.nvim_exec_autocmds([[User]], { pattern = [[KittyScrollbackLaunch]], modeline = false })'
+-            f'  require([[kitty-scrollback.launch]]).setup_and_launch([[{kitty_data}]])'
++             f'  require([[kitty-scrollback.launch]]).setup_and_launch([{lua_delimiter}[{kitty_data}]{lua_delimiter}])'
+             ' end,'
+             ' })')
+ 
+@@ -199,6 +206,10 @@ def handle_result(args: List[str],
+                 cmd_not_found_error.substitute(cmd='nvim') + open_an_issue_msg)
+             return
+ 
++        if harness_aware:
++            # Resolve modules from this checkout before init.vim loads a packaged copy.
++            nvim_args = ('-n', '-i', 'NONE', '--cmd',
++                         f'lua vim.opt.runtimepath:prepend([{lua_delimiter}[{ksb_dir}]{lua_delimiter}])') + nvim_args
+         cmd = ('launch', ) + kitty_args + (nvim_path, ) + nvim_args
+         boss.call_remote_control(w, cmd)
+     else:
+diff --git a/python/kitty_scrollback_source.py b/python/kitty_scrollback_source.py
+new file mode 100644
+index 0000000..ff01507
+--- /dev/null
++++ b/python/kitty_scrollback_source.py
+@@ -0,0 +1,41 @@
++import base64
++import json
++import os
++import re
++
++from kittens.tui.handler import result_handler
++
++
++def main():
++    raise SystemExit('Must be run as a Kitty remote-control kitten')
++
++
++@result_handler(type_of_input=None, no_ui=True)
++def handle_result(args, result, target_window_id, boss):
++    window = boss.window_id_map.get(target_window_id)
++    processes = window.child.foreground_processes if window else []
++    if len(processes) != 1 or not processes[0].get('cmdline'):
++        return json.dumps({'error': 'The source foreground process is unavailable or ambiguous'})
++    process = processes[0]
++    name = os.path.basename(process['cmdline'][0]).lstrip('-')
++    if len(args) == 1:
++        return json.dumps({'pid': process['pid'], 'name': name})
++
++    _, action, pid, expected_name, encoded = args
++    if str(process['pid']) != pid or name != expected_name:
++        return json.dumps({'error': 'The source foreground process changed; reopen the viewer'})
++    if action not in ('insert', 'submit'):
++        return json.dumps({'error': 'Unknown input action'})
++    text = base64.b64decode(encoded, validate=True)
++    if re.search(rb'[\x00-\x08\x0b-\x1f\x7f]', text):
++        return json.dumps({'error': 'Refusing to send terminal control characters'})
++    # Do not let a multiline paste turn into a series of Enter key presses.
++    shell = name in ('bash', 'dash', 'fish', 'ksh', 'nu', 'sh', 'zsh')
++    if not window.screen.in_bracketed_paste_mode and (not shell or re.search(rb'[\n\t]', text)):
++        return json.dumps({'error': 'The source needs bracketed paste for this input'})
++    if action == 'submit' and (not shell or not window.screen.is_main_linebuf()):
++        return json.dumps({'error': 'The source pane is not an ordinary shell'})
++    window.paste_text(text)
++    if action == 'submit':
++        window.write_to_child('\r')
++    return json.dumps({'ok': True})
+diff --git a/scripts/rex.lua b/scripts/rex.lua
+new file mode 100644
+index 0000000..e26b65c
+--- /dev/null
++++ b/scripts/rex.lua
+@@ -0,0 +1,21 @@
++local root = vim.fn.fnamemodify(debug.getinfo(1, 'S').source:sub(2), ':p:h:h')
++local source = vim.env.KSB_REX_SOURCE
++local rex = vim.env.KSB_REX_PATH or vim.fn.exepath('rex')
++assert(source and source:match('^block:[%w-]+$'), 'Set KSB_REX_SOURCE to the source Rex block ID')
++assert(source ~= vim.env.REX_BLOCK, 'Open the scrollback viewer in a separate Rex terminal')
++assert(rex ~= '' and vim.fn.executable(rex) == 1, 'Rex CLI not found')
++
++vim.opt.runtimepath:prepend(root)
++vim.api.nvim_create_autocmd('VimEnter', {
++  once = true,
++  callback = function()
++    vim.api.nvim_exec_autocmds('User', { pattern = 'KittyScrollbackLaunch', modeline = false })
++    require('kitty-scrollback.launch').setup_and_launch(vim.json.encode({
++      rex_source = source,
++      rex_path = rex,
++      harness_aware = true,
++      ksb_dir = root,
++      shell = vim.env.SHELL or 'sh',
++    }))
++  end,
++})

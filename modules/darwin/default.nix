@@ -25,6 +25,7 @@
     ./mas.nix
     ./menu-bar.nix
     ./power.nix
+    ./rex.nix
     ./screen-sharing.nix
     ./sidecar.nix
     ./spicetify.nix

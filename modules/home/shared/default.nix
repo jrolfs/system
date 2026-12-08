@@ -268,11 +268,6 @@ in
     # they have to resolve inside this store path too. The tracked tree still
     # carries them as the old dangling submodule symlinks, hence the rm.
     #
-    # kitty-scrollback.nvim is the exception, and needs nothing here. Its kitten
-    # ships alongside the neovim plugin, which vim.pack clones into
-    # $XDG_DATA_HOME at runtime (packages/kitty.lua) rather than arriving as an
-    # input, so bindings.conf names it by ~-relative path instead.
-    #
     # The devenv files are for editing the kittens in this tree. Copied along,
     # they would leave an .envrc in ~/.config/kitty that direnv reports as
     # blocked on every cd, for an environment that can't build from the store.
@@ -284,6 +279,7 @@ in
       rm -f $out/kittens/grab $out/kittens/smart-scroll
       ln -s ${inputs.kitty-grab} $out/kittens/grab
       ln -s ${inputs.kitty-smart-scroll} $out/kittens/smart-scroll
+      ln -s ${pkgs.kitty-scrollback-local} $out/kittens/scrollback
     '';
     "mise".source = "${dotfiles}/.config/mise";
     "k9s".source = "${dotfiles}/.config/k9s";

@@ -1,0 +1,272 @@
+diff --git a/packages/tui/src/context/theme.tsx b/packages/tui/src/context/theme.tsx
+index a5405a5..584a63e 100644
+--- a/packages/tui/src/context/theme.tsx
++++ b/packages/tui/src/context/theme.tsx
+@@ -372,6 +372,16 @@ export function useTheme(): ComponentTheme {
+ }
+ export const ThemeProvider = themeContext.provider
+ 
++export const SnapshotThemeProvider = (props: ParentProps<{ theme: ComponentTheme; themes: ReturnType<typeof useThemes> }>) => {
++  const renderer = useRenderer()
++  const currentSyntax = createSyntaxStyleMemo(() => generateSyntax(props.themes.currentTokens(), renderer.nativeScene))
++  return (
++    <themeContext.context.Provider value={{ current: props.theme, themes: { ...props.themes, currentSyntax }, ready: true }}>
++      {props.children}
++    </themeContext.context.Provider>
++  )
++}
++
+ /** Switches the ambient theme surface without remounting children; undefined inherits the enclosing view. */
+ export function ThemeContextProvider(props: ParentProps<{ context: SurfaceName | undefined }>) {
+   const value = themeContext.use()
+diff --git a/packages/tui/src/routes/session/index.tsx b/packages/tui/src/routes/session/index.tsx
+index b5b8532..e712e8e 100644
+--- a/packages/tui/src/routes/session/index.tsx
++++ b/packages/tui/src/routes/session/index.tsx
+@@ -23,7 +23,7 @@ import { useSessionLinks } from "../../ui/session-link"
+ import { useTuiPaths, useTuiTerminalEnvironment } from "../../context/runtime"
+ import { Spinner, SPINNER_FRAMES } from "../../component/spinner"
+ import { PatchDiff } from "../../component/patch-diff"
+-import { useTheme, useThemes } from "../../context/theme"
++import { SnapshotThemeProvider, useTheme, useThemes } from "../../context/theme"
+ import {
+   BoxRenderable,
+   ScrollBoxRenderable,
+@@ -35,6 +35,7 @@ import {
+ import { Prompt, type PromptRef } from "../../component/prompt"
+ import {
+   mediaHashFromUri,
++  withMediaRefs,
+   type PromptAttachment,
+   type SessionMessageInfo,
+   type SessionMessageAssistant,
+@@ -111,6 +112,7 @@ import {
+   resolvePart,
+   sessionRowID,
+   type CacheUsage,
++  reduceSessionRows,
+   type PartRef,
+   type SessionRow,
+ } from "./rows"
+@@ -128,6 +130,7 @@ import { isRecord } from "../../util/record"
+ import { parseTodos } from "../../util/todo"
+ import { createHistoryPrepend } from "./history"
+ import { context, use, type PendingAction } from "./render-context"
++import { createHistoryRenderer, registerHistory } from "./local-scrollback"
+ import { INLINE_TOOL_ICON_WIDTH, InlineToolRow, ReasoningPart, TextPart, toolDisplay } from "./message-parts"
+ import { defaultVerbosity, type GroupKind, type SessionEntry } from "./grouping/session"
+ import { SessionGroupView } from "./group-view"
+@@ -1476,6 +1479,72 @@ export function Session(props: {
+   // (dimensions() is one object signal with identity equality) and vice versa.
+   const terminalWidth = createMemo(() => dimensions().width)
+   const terminalHeight = createMemo(() => dimensions().height)
++  const transcriptGutter = () => dimensions().width < 44 ? 1 : 2
++
++  // The terminal plugin opts in by requesting a snapshot of the active route.
++  if (process.env.OPENCODE_LOCAL_SCROLLBACK !== "0") {
++    const capture = createHistoryRenderer()
++    const themes = useThemes()
++    registerHistory(sessionID, async (signal) => {
++      const messageAPI = withMediaRefs(client.api).message
++      const first = await messageAPI.list({ sessionID, order: "asc", limit: 200 }, { signal })
++      const history = [...first.data]
++      const cursors = new Set<string>()
++      for (let cursor = first.cursor.next; cursor; ) {
++        if (cursors.has(cursor)) throw new Error("Repeated OpenCode message cursor")
++        cursors.add(cursor)
++        const page = await messageAPI.list({ sessionID, cursor, limit: 200 }, { signal })
++        history.push(...page.data)
++        cursor = page.cursor.next
++      }
++      signal.throwIfAborted()
++      const width = scroll?.content.width
++      if (!width) throw new Error("The active OpenCode transcript is not laid out yet")
++      const gutter = transcriptGutter()
++      const index = new Map(history.map((message, position) => [message.id, position]))
++      const message = (id: string) => {
++        const position = index.get(id)
++        return position === undefined ? undefined : history[position]
++      }
++      const revert = session()?.revert
++      const visible = revert ? history.filter((message) => message.id < revert.messageID) : history
++      const reverted = revert ? history.filter((message) => message.type === "user" && message.id >= revert.messageID) : []
++      const historyRows = reduceSessionRows(visible, new Set(), Boolean(config.debug?.turn_tokens), verbosity())
++      const boundaries = messageBoundaryIDs(historyRows, visible)
++      const legacyTurns = SessionTurn.legacy(history)
++      const historyContext = {
++        anchors: createTimelineAnchors(),
++        width: contentWidth(),
++        terminal: { width: terminalWidth(), height: terminalHeight() },
++        sessionID,
++        groupExpanded,
++        setGroupExpanded: () => undefined,
++        thinkingMode,
++        markdownMode,
++        groupExploration,
++        diffWrapMode,
++        models,
++        messageIndex: (id: string) => index.get(id),
++        messages: () => history,
++        legacyTurns: () => legacyTurns,
++        config,
++        mutatePending: async () => false,
++        pendingDelivery: () => undefined,
++      }
++      return capture(width + 2 * gutter, gutter, themes.currentTokens().background.base, () => (
++        <SnapshotThemeProvider theme={theme} themes={themes}>
++          <context.Provider value={historyContext}>
++            <For each={historyRows}>
++              {(row, position) => <SessionRowView row={row} message={message} boundaryID={boundaries[position()]} />}
++            </For>
++            <Show when={revert}>
++              {(info) => <RevertMessage count={reverted.length} files={info().files ?? []} />}
++            </Show>
++          </context.Provider>
++        </SnapshotThemeProvider>
++      ), signal)
++    })
++  }
+ 
+   return (
+     <context.Provider
+@@ -1520,8 +1589,7 @@ export function Session(props: {
+           flexGrow={1}
+           minHeight={0}
+           paddingBottom={1}
+-          paddingLeft={dimensions().width < 44 ? 1 : 2}
+-          paddingRight={dimensions().width < 44 ? 1 : 2}
++          paddingX={transcriptGutter()}
+         >
+           <Show when={session()}>
+             <box flexGrow={1} minHeight={0} position="relative">
+@@ -2026,7 +2094,7 @@ function AssistantFooter(props: { message: SessionMessageAssistant }) {
+         .find((model) => model.providerID === props.message.model.providerID && model.id === props.message.model.id)
+         ?.name ?? `${props.message.model.providerID}/${props.message.model.id}`,
+   )
+-  const messages = createMemo(() => data.session.message.list(ctx.sessionID))
++  const messages = createMemo(() => ctx.messages?.() ?? data.session.message.list(ctx.sessionID))
+   const turn = () => ({ index: ctx.messageIndex(props.message.id), legacy: ctx.legacyTurns() })
+   const duration = createMemo(() => SessionTurn.duration(messages(), props.message, turn()))
+   const tokensPerSecond = createMemo(() => SessionTurn.tokensPerSecond(messages(), props.message, turn()))
+diff --git a/packages/tui/src/routes/session/local-scrollback.tsx b/packages/tui/src/routes/session/local-scrollback.tsx
+new file mode 100644
+index 0000000..d4935ac
+--- /dev/null
++++ b/packages/tui/src/routes/session/local-scrollback.tsx
+@@ -0,0 +1,96 @@
++import { CodeRenderable, TextAttributes, type RGBA, type Renderable } from "@opentui/core"
++import { render, type JSX } from "@opentui/solid"
++import { getOwner, onCleanup, runWithOwner } from "solid-js"
++
++const snapshotKey = Symbol.for("opencode.local.scrollback.render")
++type Snapshot = (id: string, signal: AbortSignal) => Promise<string>
++const bridge = process as typeof process & { [snapshotKey]?: Snapshot }
++
++export const registerHistory = (sessionID: string, capture: (signal: AbortSignal) => Promise<string>) => {
++  const lifetime = new AbortController()
++  let rendering = false
++  const snapshot: Snapshot = async (id, signal) => {
++    if (id !== sessionID) throw new Error("No renderer for the active session")
++    if (rendering) throw new Error("OpenCode is already rendering a transcript")
++    rendering = true
++    try {
++      return await capture(AbortSignal.any([signal, lifetime.signal]))
++    } finally {
++      rendering = false
++    }
++  }
++  bridge[snapshotKey] = snapshot
++  onCleanup(() => {
++    lifetime.abort()
++    if (bridge[snapshotKey] === snapshot) delete bridge[snapshotKey]
++  })
++}
++
++const attributes = [
++  [TextAttributes.BOLD, 1],
++  [TextAttributes.DIM, 2],
++  [TextAttributes.ITALIC, 3],
++  [TextAttributes.UNDERLINE, 4],
++  [TextAttributes.INVERSE, 7],
++  [TextAttributes.STRIKETHROUGH, 9],
++] as const
++
++const color = (value: RGBA, channel: 38 | 48) => {
++  const [red, green, blue, opacity] = value.toInts()
++  if (!opacity || value.intent === "default") return []
++  return [channel, 2, red, green, blue]
++}
++
++const highlighting = (node: Renderable): Promise<void>[] => [
++  ...(node instanceof CodeRenderable ? [node.highlightingDone] : []),
++  ...node.getChildren().flatMap(highlighting),
++]
++
++export const createHistoryRenderer = () => {
++  const owner = getOwner()
++  return async (width: number, gutter: number, background: RGBA, content: () => JSX.Element, signal: AbortSignal) => {
++    const { createTestRenderer } = await import("@opentui/core/testing")
++    // A memory-backed renderer has no connection to the source terminal or its input.
++    await using output = await createTestRenderer({
++      width,
++      height: 24,
++      backgroundColor: background,
++      nativeSceneVerify: false,
++      exitOnCtrlC: false,
++      exitSignals: [],
++      useMouse: false,
++      openConsoleOnError: false,
++    })
++    signal.throwIfAborted()
++    const layout = { root: undefined as Renderable | undefined }
++    await runWithOwner(owner, () =>
++      render(
++        () => (
++          <box ref={(node) => (layout.root = node)} width={width} paddingX={gutter} flexShrink={0}>
++            {content()}
++          </box>
++        ),
++        output.renderer,
++      ),
++    )
++    await output.renderOnce()
++    if (!layout.root) throw new Error("Could not lay out OpenCode history")
++    await Promise.race([Promise.all(highlighting(layout.root)), Bun.sleep(1200)])
++    await output.renderOnce()
++    signal.throwIfAborted()
++    const height = layout.root.height
++    if (height === 0) return ""
++    if (height * width > 2_000_000) throw new Error("Transcript exceeds the prototype's render limit")
++    output.resize(width, height)
++    await output.renderOnce()
++    // Send only text cells and SGR styling, not foreground terminal input or control sequences.
++    const lines = output.captureSpans().lines.map(({ spans }) =>
++      spans.map((span) => {
++        const codes = [0, ...attributes.flatMap(([flag, code]) => span.attributes & flag ? [code] : [])]
++        codes.push(...color(span.fg, 38), ...color(span.bg, 48))
++        return `\x1b[${codes.join(";")}m${span.text.replace(/[\x00-\x1f\x7f-\x9f]/gu, "")}`
++      }).join("") + "\x1b[0m",
++    )
++    return lines.join("\r\n")
++  }
++}
+diff --git a/packages/tui/src/routes/session/render-context.tsx b/packages/tui/src/routes/session/render-context.tsx
+index 0fe106d..cabb7bf 100644
+--- a/packages/tui/src/routes/session/render-context.tsx
++++ b/packages/tui/src/routes/session/render-context.tsx
+@@ -1,6 +1,6 @@
+ import { createContext, useContext } from "solid-js"
+ import type { Renderable } from "@opentui/core"
+-import type { ModelInfo } from "@opencode/client"
++import type { ModelInfo, SessionMessageInfo } from "@opencode/client"
+ import type { SessionInbox } from "@opencode/schema/session-inbox"
+ import type { useConfig } from "../../config"
+ import type { ThinkingMode } from "../../context/thinking"
+@@ -30,6 +30,7 @@ export const context = createContext<{
+   diffWrapMode: () => "word" | "none"
+   models: () => ModelInfo[]
+   messageIndex: (messageID: string) => number | undefined
++  messages?: () => SessionMessageInfo[]
+   /** True when the session has no idle markers, so turn footers end at the next prompt. */
+   legacyTurns: () => boolean
+   config: ReturnType<typeof useConfig>["data"]

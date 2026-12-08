@@ -119,6 +119,18 @@ in
   home.packages = parserCompiler;
 
   xdg.configFile = configTree // {
+    # The terminal overlays must open without vim.pack cloning or loading a
+    # second kitty-scrollback, even if the editor's lockfile still names it.
+    "nvim/init-scrollback.lua".text = ''
+      vim.o.loadplugins = false
+      vim.o.termguicolors = true
+      vim.o.background = 'dark'
+      vim.opt.runtimepath:prepend(${builtins.toJSON "${pkgs.vimPlugins.gruvbox-material}"})
+      vim.opt.runtimepath:prepend(${builtins.toJSON "${pkgs.kitty-scrollback-local}"})
+      vim.cmd.colorscheme('gruvbox-material')
+      require('kitty-scrollback').setup()
+    '';
+
     # The two sessions the kitty dotfiles layout opens (the third,
     # dot--private.vim, comes from the private castle). In this repo rather
     # than the neovim one because they describe *this* repo's layout — and

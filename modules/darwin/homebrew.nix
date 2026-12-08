@@ -278,6 +278,7 @@ in
       "proxyman"
       "raycast"
       "resilio-sync"
+      "rex-app"
       "safari-technology-preview"
       "signal"
       "slack"

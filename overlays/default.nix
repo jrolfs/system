@@ -42,10 +42,16 @@ in
     patches = (old.patches or [ ]) ++ [
       ./opencode/client-ui.patch
       ./opencode/acp-shared-service.patch
+      ./opencode/local-scrollback.patch
     ];
     postPatch = (old.postPatch or "") + ''
       cp ${./opencode/kitty-notification.ts} packages/tui/src/kitty-notification.ts
     '';
+  });
+
+  # Use nixpkgs' pinned source until the Rex fork has a published revision.
+  kitty-scrollback-local = super.vimPlugins.kitty-scrollback-nvim.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./kitty-scrollback/rex-and-conversations.patch ];
   });
 
   # The 8.12 desktop app ships chrome_crashpad_handler, which the 2026-10-24
