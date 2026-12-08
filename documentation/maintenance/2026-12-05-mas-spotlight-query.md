@@ -23,15 +23,22 @@ and `mds` and `mds_stores` are running.
 - The Data volume is 96% full, with 22 GB available. This is an observation,
   not proof that low disk space is the cause.
 
-The underlying cause is unresolved. The next check is Spotlight's Data-volume
-configuration, especially privacy exclusions. This requires a root read:
+## Follow-up: Data-volume index rebuild
+
+Search Privacy was empty. Spotlight's logs show the Data volume was flagged
+`lowDiskSpace:1` at 05:44 PST. At 05:54 PST the flag cleared, `mds` opened a
+new Data-volume index, and a full scan started. At the follow-up check, the
+volume had 39 GB free and `mdsync` was still active. The low-space event is
+confirmed, but the logs don't establish what caused the original failure.
+
+Let that scan finish before attempting any reset. [Apple notes that a full
+index can take hours or days](https://support.apple.com/en-us/102321). Then
+check whether the managed apps appear in both queries:
 
 ```sh
-sudo mdutil -P /System/Volumes/Data
+mdfind -onlyin /Applications 'kMDItemAppStoreAdamID == *'
+MAS_NO_AUTO_INDEX=1 mas list
 ```
-
-Also check System Settings → Spotlight → Search Privacy. Don't erase the
-whole-volume index before checking exclusions and disk space.
 
 ## Safe activation
 
@@ -56,10 +63,11 @@ nix build --no-link --print-out-paths \
 ```
 
 The enabled check skips all six apps. The disabled check says it would install
-all six. No install, upgrade, full switch or index reset was performed while
-validating the workaround. MAS auto-indexing is disabled for the installer's
-query so repeated switches don't keep submitting imports that cannot finish
-before that query returns.
+all six. The initial validation did not install, upgrade, switch, or reset the
+index. The follow-up also verified that Ala's active generation invokes the
+fallback-enabled installer and that its `--check` still skips all six apps.
+MAS auto-indexing is disabled for the installer's query so repeated switches
+don't keep submitting imports that cannot finish before that query returns.
 
 ## Updates
 
