@@ -75,13 +75,13 @@ let
 
   files = config.secrets.files;
 
-  # Microsoft Foundry, on hosts that get its key and resource (the work
-  # machine), through its Anthropic-compatible endpoint. Foundry names its own
-  # deployments and has no model-list endpoint, so they're declared here,
-  # matching what the resource serves: Opus 5 and Opus 5.5, with no Sonnet.
-  # Haiku 4.5 is left out because Foundry serves it only through a deployment
-  # of its own ("does not support deploymentless inference"), and the resource
-  # has none. It takes the key as `x-api-key`, which is what `apiKey` sends, and
+  # Adrian gets the key and resource for Foundry's Anthropic-compatible
+  # endpoint. Foundry names its own deployments and has no model-list endpoint,
+  # so they're declared here, matching what the resource serves: Opus 5 and
+  # Opus 5.5, with no Sonnet. Haiku 4.5 is left out because Foundry serves it
+  # only through a deployment of its own ("does not support deploymentless
+  # inference"), and the resource has none. It takes the key as `x-api-key`,
+  # which is what `apiKey` sends, and
   # wants the `/v1` on the base URL. The resource name is a secret too, so it's
   # substituted into the URL from its file.
   foundry = files ? foundry-api-key && files ? foundry-resource;
@@ -137,14 +137,14 @@ let
   # - TypeSafe's Jev, where this host has the key: a typed decision model
   #   that answers with calibrated confidence in tens of milliseconds. Below
   #   0.9 confidence an allow abstains and a deny asks. Asks reach the stronger
-  #   reviewer, so Jev only settles clear cases. It receives the pending action
-  #   and the visible transcript, so it's on the personal machines only.
+  #   reviewer, so Jev only settles clear cases. Because it receives the pending
+  #   action and visible transcript, the key is provisioned only on Ala and Irulan.
   # - A Claude model as the reviewer of last resort: the plugin's two-pass
   #   review (quick triage, then reasoning on anything flagged) under its
-  #   built-in policy, which follows Claude Code's auto mode. Sonnet with the
-  #   personal Anthropic key, or Opus 5.5 through Foundry, which has no
-  #   Sonnet. Pinned rather than following the session's model, so the judge
-  #   stays the same whichever model is doing the work.
+  #   built-in policy, which follows Claude Code's auto mode. Sonnet through
+  #   Anthropic on Ala and Irulan, or Opus 5.5 on Adrian because its Foundry
+  #   resource has no Sonnet. This reviewer is pinned so changing the session's
+  #   model doesn't change who judges a request.
   reviewers = [
     { type = "static"; }
   ]

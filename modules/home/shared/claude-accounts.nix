@@ -5,11 +5,11 @@
 # for their own process only, read from the files secrets.nix writes, so no key
 # sits in the shell environment for every other command to inherit.
 #
-# - `claude-api` / `claude-api-acp`: the personal Anthropic API key. Opt-in,
-#   on any host that gets `anthropic-api-key`.
-# - Foundry, on hosts that get `foundry-api-key` and `foundry-resource` (the
-#   work machine): `claude` itself is replaced, since there it should always
-#   be Foundry, and `claude-foundry-acp` is the Zed agent.
+# - `claude-api` / `claude-api-acp`: opt in to billing Anthropic directly on
+#   any host that gets `anthropic-api-key` (Ala and Irulan).
+# - Adrian gets `foundry-api-key` and `foundry-resource`. `claude` itself is
+#   replaced so it always bills Foundry there, and `claude-foundry-acp` is the
+#   Zed agent.
 #
 # Each variant clears the other's variables, so one leaking in from an old
 # shell can't redirect it. The `-acp` wrappers are what Zed's agent_servers

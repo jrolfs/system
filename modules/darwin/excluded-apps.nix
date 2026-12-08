@@ -10,9 +10,8 @@
   # Xcode is a many-GB mas install; skip it during provisioning and add it
   # by hand (or drop this entry) when it's actually needed.
   ala = [];
-  # Work machine, MDM-managed. Kandji installs apps directly into
-  # /Applications, and a cask refuses to clobber an app it doesn't own, which
-  # is what failed the first switch here.
+  # On Adrian, Kandji installs apps directly into /Applications. A cask refuses
+  # to clobber an app it doesn't own, which is what failed the first switch.
   #
   # 1Password is no longer excluded. Kandji enforces it by *version check*
   # rather than by owning the bundle, so a brew-managed copy at or above the

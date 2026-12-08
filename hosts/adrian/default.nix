@@ -1,12 +1,11 @@
 { hostname, ... }:
 
-# M5 MacBook Air, 32 GB — work machine, replacing newt. MDM-managed, so some
-# apps arrive from device management rather than from here; those go in
-# modules/darwin/excluded-apps.nix as they turn up. Only Xcode is listed for
-# now, to keep the first bootstrap short.
+# Adrian replaces Newt. It's an MDM-managed M5 MacBook Air (32 GB), so some
+# apps arrive from device management rather than from here. List those in
+# modules/darwin/excluded-apps.nix so activation leaves them alone.
 #
-# Unlike newt, this one needs no `ids.gids.nixbld`: its Nix install is new
-# enough to use the current group ID, same as ala.
+# Unlike Newt, Adrian needs no `ids.gids.nixbld`: its Nix install is new enough
+# to use the current group ID, like Ala.
 
 {
   networking.hostName = hostname;
