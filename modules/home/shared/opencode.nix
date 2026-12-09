@@ -77,8 +77,10 @@ let
   # Microsoft Foundry, on hosts that get its key and resource (the work
   # machine), through its Anthropic-compatible endpoint. Foundry names its own
   # deployments and has no model-list endpoint, so they're declared here,
-  # matching what the resource serves: Opus 5, Opus 5.5 and Haiku 4.5, with no
-  # Sonnet. It takes the key as `x-api-key`, which is what `apiKey` sends, and
+  # matching what the resource serves: Opus 5 and Opus 5.5, with no Sonnet.
+  # Haiku 4.5 is left out because Foundry serves it only through a deployment
+  # of its own ("does not support deploymentless inference"), and the resource
+  # has none. It takes the key as `x-api-key`, which is what `apiKey` sends, and
   # wants the `/v1` on the base URL. The resource name is a secret too, so it's
   # substituted into the URL from its file.
   foundry = files ? foundry-api-key && files ? foundry-resource;
@@ -91,7 +93,7 @@ let
       baseURL = "https://{file:${files.foundry-resource}}.services.ai.azure.com/anthropic/v1";
       apiKey = "{file:${files.foundry-api-key}}";
     };
-    models = lib.genAttrs [ "claude-opus-5-5" "claude-opus-5" "claude-haiku-4-5" ] (id: {
+    models = lib.genAttrs [ "claude-opus-5-5" "claude-opus-5" ] (id: {
       modelID = id;
     });
   };
@@ -136,7 +138,8 @@ let
   # host has: a fast one for recall (every turn) and extraction (each idle
   # session), a stronger one for the occasional consolidation pass. Left to
   # the session's model these would fail on opencode's free models, which
-  # reject a request without its shell tool.
+  # reject a request without its shell tool. Foundry has no Haiku (above), so
+  # Opus 5 is its fast one.
   memoryModels =
     if available ? anthropic then
       {
@@ -145,7 +148,7 @@ let
       }
     else if foundry then
       {
-        fast = "foundry/claude-haiku-4-5";
+        fast = "foundry/claude-opus-5";
         strong = "foundry/claude-opus-5-5";
       }
     else
@@ -239,7 +242,7 @@ in
       # Where Foundry is the only provider, start sessions on it rather than
       # on whatever opencode would pick from its free tier.
       model = "foundry/claude-opus-5-5";
-      small_model = "foundry/claude-haiku-4-5";
+      small_model = "foundry/claude-opus-5";
     }
     // {
 
