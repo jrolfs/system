@@ -47,6 +47,51 @@ upstream offers equivalent controls.
 Claude commands, agents, and plugins are not automatically interchangeable with
 OpenCode's equivalents. The existing `/resume-zed` command is Claude-specific.
 
+## One session from Zed and the terminal
+
+Zed's **OpenCode Worktree** agent and the `oc` command open the same
+conversation for a worktree, whichever starts first:
+
+```sh
+oc                     # this worktree's last session, or a new one
+oc --prompt "..."      # flags pass through to opencode
+```
+
+Both run on OpenCode's background service (`opencode service status`), and both
+pick the worktree's most recently updated top-level session that isn't archived.
+That is the rule `opencode --continue` already follows. Sessions match on their
+exact directory, so `oc` runs from the worktree root, which is also the
+directory Zed uses. A worktree with no session gets a new one.
+
+The plain **OpenCode** agent in Zed is unchanged: every thread is a new session
+on a private server. Don't keep one session open there and on the background
+service at the same time, because two servers would each run its turns.
+
+To start a fresh conversation for both, run plain `opencode` from the worktree
+root. Its session becomes the one `oc` and Zed pick once it has its first
+prompt.
+
+How the two clients see each other:
+
+- The terminal client renders whatever the server emits for its session, so it
+  shows a turn started in Zed as it runs.
+- Zed only streams turns it started itself. A turn started in the terminal
+  appears in Zed after the thread is reopened, which replays the history.
+- Closing the thread in Zed detaches it without stopping the session, since the
+  running turn may be the terminal's. Zed's stop button only stops Zed's own
+  turn.
+- Every new thread from this agent lands on the worktree's last session, so two
+  such threads in one worktree are the same conversation.
+- The entry sets no default model, mode or effort, because Zed would apply them
+  to the continued session and override what the terminal had chosen. A new
+  session starts from this repo's OpenCode defaults.
+- After a switch that changes the OpenCode version, the first client to start
+  replaces a background service running the old version, as the terminal
+  client always has. Turns running on the old service end with it.
+
+`opencode acp` has no shared mode upstream. `--service` and `--continue` come
+from `overlays/opencode/acp-shared-service.patch`.
+
 ## Continue a Claude conversation
 
 `resume-claude` opens the same Bun/React/Ink picker as `resume-zed`, but includes

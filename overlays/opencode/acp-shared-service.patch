@@ -1,0 +1,224 @@
+diff --git a/packages/cli/src/acp/agent.ts b/packages/cli/src/acp/agent.ts
+index bbfd4b2..15549b4 100644
+--- a/packages/cli/src/acp/agent.ts
++++ b/packages/cli/src/acp/agent.ts
+@@ -22,8 +22,15 @@ import { ACPTurn } from "./turn"
+ 
+ type HandlerContext<Params> = AgentHandlerContext<Params> & { readonly requestId?: JsonRpcId }
+ 
++export type Options = {
++  /** Other clients use the same server, so their sessions and work are not this connection's to end. */
++  readonly shared?: boolean
++  /** A new session request in a directory gets that directory's last top-level session, when there is one. */
++  readonly continueLatest?: boolean
++}
++
+ // Untraced so request spans parent to the caller's span instead of a setup span that has already ended.
+-export const connect = Effect.fnUntraced(function* (client: OpenCodeClient, stream: Stream) {
++export const connect = Effect.fnUntraced(function* (client: OpenCodeClient, stream: Stream, options: Options = {}) {
+   const run = Effect.runPromiseWith(yield* Effect.context<Scope.Scope>())
+   const catalog = yield* ACPCatalog.make(client)
+   // Requests can dispatch before the service below is built.
+@@ -129,9 +136,17 @@ export const connect = Effect.fnUntraced(function* (client: OpenCodeClient, stre
+   const connection = acp.connection
+   const sessions = yield* ACPSessions.make({ client, connection, catalog })
+   const capabilities = yield* Ref.make(ACPCapabilities.parse(undefined))
+-  const turn = yield* ACPTurn.make({ client, connection, sessions, catalog, capabilities })
++  const turn = yield* ACPTurn.make({ client, connection, sessions, catalog, capabilities, shared: options.shared })
+   yield* Deferred.succeed(ready, {
+-    service: ACPService.make({ client, connection, catalog, sessions, capabilities, turn }),
++    service: ACPService.make({
++      client,
++      connection,
++      catalog,
++      sessions,
++      capabilities,
++      turn,
++      continueLatest: options.continueLatest,
++    }),
+     connection,
+   })
+   return acp.agent
+diff --git a/packages/cli/src/acp/service.ts b/packages/cli/src/acp/service.ts
+index 5bd9e32..0ba98c3 100644
+--- a/packages/cli/src/acp/service.ts
++++ b/packages/cli/src/acp/service.ts
+@@ -2,7 +2,7 @@ import type { OpenCodeClient } from "@opencode/client/effect"
+ import { AbsolutePath } from "@opencode/schema/schema"
+ import { Session } from "@opencode/schema/session"
+ import { FSUtil } from "@opencode/util/fs-util"
+-import { DateTime, Effect, Ref, Schema } from "effect"
++import { Cause, DateTime, Effect, Ref, Schema } from "effect"
+ import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
+ import type {
+   AuthenticateRequest,
+@@ -38,7 +38,7 @@ import { ACPCapabilities, type Capabilities } from "./capabilities"
+ import type { ACPCatalog } from "./catalog"
+ import { ACPClient } from "./client"
+ import { configOptions, resolveChange } from "./config-option"
+-import type { ACPConnection } from "./connection"
++import { ACPConnection } from "./connection"
+ import { ACPDirectories } from "./directories"
+ import { ACPError } from "./error"
+ import { ACPReplay } from "./replay"
+@@ -73,6 +73,7 @@ export function make(input: {
+   readonly sessions: ACPSessions.Interface
+   readonly capabilities: Ref.Ref<Capabilities>
+   readonly turn: ACPTurn.Interface
++  readonly continueLatest?: boolean
+ }): Interface {
+   const currentOptions = Effect.fnUntraced(function* (attached: Attached) {
+     return configOptions(yield* input.catalog.get(attached.cwd), yield* Ref.get(attached.selection))
+@@ -103,6 +104,22 @@ export function make(input: {
+     return session
+   })
+ 
++  // The same session the terminal client's --continue opens in this directory.
++  const latestSession = Effect.fnUntraced(function* (cwd: string) {
++    const page = yield* input.client.session
++      .list({
++        directory: yield* ACPDirectories.parseCwd(cwd),
++        parentID: null,
++        archived: false,
++        order: "desc",
++        limit: 1,
++      })
++      .pipe(Effect.catch(ACPClient.classify))
++    const latest = page.data[0]
++    if (latest === undefined) return undefined
++    return yield* getSession(latest.id, cwd)
++  })
++
+   // Clients often open a session and close it without prompting; closing removes those instead of keeping an empty session.
+   const unprompted = new Set<string>()
+   const discardUnprompted = Effect.fnUntraced(
+@@ -154,6 +171,26 @@ export function make(input: {
+       const mcpServers = yield* supportedMcpServers(params.mcpServers)
+       // Load first so a catalog failure leaves no session.
+       yield* input.catalog.get(params.cwd)
++      const latest = input.continueLatest ? yield* latestSession(params.cwd) : undefined
++      if (latest !== undefined) {
++        yield* ACPDirectories.activate(input.client, latest, directories)
++        const attachment = yield* input.sessions.attach(latest, latest.location.directory, mcpServers)
++        const capabilities = yield* Ref.get(input.capabilities)
++        const responded = yield* ACPConnection.Responded
++        // The client only learns the session ID from this response, so the history has to follow it.
++        yield* input.sessions.fork(
++          attachment.attached,
++          responded.pipe(
++            Effect.andThen(ACPReplay.history(input.client, input.connection, attachment.attached, capabilities)),
++            Effect.catchCause((cause) =>
++              Cause.hasInterruptsOnly(cause)
++                ? Effect.void
++                : Effect.logWarning("ACP could not replay a continued session", cause),
++            ),
++          ),
++        )
++        return { sessionId: attachment.attached.id, configOptions: attachment.configOptions }
++      }
+       const created = yield* input.client.session
+         .create({ location: { directory: AbsolutePath.make(params.cwd) }, ...ACPDirectories.grant(directories) })
+         .pipe(Effect.catch(ACPClient.classify))
+diff --git a/packages/cli/src/acp/turn.ts b/packages/cli/src/acp/turn.ts
+index 7e5637b..32c5d44 100644
+--- a/packages/cli/src/acp/turn.ts
++++ b/packages/cli/src/acp/turn.ts
+@@ -73,6 +73,7 @@ export const make = Effect.fnUntraced(function* (input: {
+   readonly sessions: ACPSessions.Interface
+   readonly catalog: ACPCatalog.Interface
+   readonly capabilities: Ref.Ref<Capabilities>
++  readonly shared?: boolean
+ }) {
+   const scope = yield* Effect.scope
+   const drainTimeout = yield* CancelDrainTimeout
+@@ -453,6 +454,8 @@ export const make = Effect.fnUntraced(function* (input: {
+     }),
+     close: Effect.fn("cli.acp.turn.close")(function* (sessionID) {
+       if (FiberMap.hasUnsafe(turns, sessionID)) return yield* FiberMap.remove(turns, sessionID)
++      // Without a turn of ours, the session's work on a shared server may be another client's turn.
++      if (input.shared) return
+       yield* ACPClient.decodeSessionID(sessionID).pipe(
+         Effect.flatMap((id) => input.client.session.interrupt({ sessionID: id })),
+         Effect.catchTag(["ACPInvalidRequestError", "SessionNotFoundError"], () => Effect.void),
+diff --git a/packages/cli/src/commands/commands.ts b/packages/cli/src/commands/commands.ts
+index 5ca37aa..9b9ed74 100644
+--- a/packages/cli/src/commands/commands.ts
++++ b/packages/cli/src/commands/commands.ts
+@@ -104,6 +104,14 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
+           Flag.withDescription("Run auth login instead of starting the server"),
+           Flag.withDefault(false),
+         ),
++        service: Flag.Boolean("service").pipe(
++          Flag.withDescription("Use the background service other clients share instead of a private server"),
++          Flag.withDefault(false),
++        ),
++        continue: Flag.Boolean("continue").pipe(
++          Flag.withDescription("Answer a new session request with the directory's last session, when it has one"),
++          Flag.withDefault(false),
++        ),
+       },
+     }),
+     Spec.make("api", {
+diff --git a/packages/cli/src/commands/handlers/acp.ts b/packages/cli/src/commands/handlers/acp.ts
+index d729c7c..3b5e019 100644
+--- a/packages/cli/src/commands/handlers/acp.ts
++++ b/packages/cli/src/commands/handlers/acp.ts
+@@ -8,6 +8,7 @@ import { Writable } from "node:stream"
+ import { ACP } from "../../acp/agent"
+ import { Commands } from "../commands"
+ import { Runtime } from "../../framework/runtime"
++import { ServerConnection } from "../../services/server-connection"
+ import { Standalone } from "../../services/standalone"
+ 
+ export default Runtime.handler(
+@@ -22,7 +23,9 @@ export default Runtime.handler(
+       })
+     }
+     process.env.OPENCODE_CLIENT = "acp"
+-    const endpoint = yield* Standalone.start()
++    const standalone = input.service ? undefined : yield* Standalone.start()
++    // A version mismatch replaces the service, as the terminal client does, so neither client keeps an old one alive.
++    const endpoint = standalone ?? (yield* ServerConnection.resolve({ mismatch: "replace" })).endpoint
+     const client = yield* OpenCode.make({ baseUrl: endpoint.url }).pipe(
+       Effect.provideServiceEffect(
+         HttpClient.HttpClient,
+@@ -32,7 +35,22 @@ export default Runtime.handler(
+       ),
+       Effect.provide(FetchHttpClient.layer),
+     )
+-    const connection = yield* ACP.connect(client, ndJsonStream(Writable.toWeb(process.stdout), Bun.stdin.stream()))
++    const connection = yield* ACP.connect(client, ndJsonStream(Writable.toWeb(process.stdout), Bun.stdin.stream()), {
++      shared: input.service,
++      continueLatest: input.continue,
++    })
++    // The background service outlives this process, so only a private server's exit ends the connection.
++    const serverExit: Effect.Effect<string> =
++      standalone !== undefined
++        ? standalone.exited.pipe(
++            Effect.match({
++              onSuccess: (code) => `code ${code}`,
++              onFailure: (error) =>
++                error.cause instanceof CrossSpawnSpawner.KilledBySignal ? `signal ${error.cause.signal}` : error.message,
++            }),
++            Effect.map((reason) => `server exited unexpectedly (${reason})`),
++          )
++        : Effect.never
+     const failure = yield* Effect.raceFirst(
+       Effect.promise(() => connection.closed).pipe(
+         Effect.map(() =>
+@@ -41,14 +59,7 @@ export default Runtime.handler(
+             : undefined,
+         ),
+       ),
+-      endpoint.exited.pipe(
+-        Effect.match({
+-          onSuccess: (code) => `code ${code}`,
+-          onFailure: (error) =>
+-            error.cause instanceof CrossSpawnSpawner.KilledBySignal ? `signal ${error.cause.signal}` : error.message,
+-        }),
+-        Effect.map((reason) => `server exited unexpectedly (${reason})`),
+-      ),
++      serverExit,
+     )
+     // Exit directly: closing the scope would wait on the server's graceful shutdown, and its lease pipe ends it anyway.
+     yield* Effect.sync(() => {
