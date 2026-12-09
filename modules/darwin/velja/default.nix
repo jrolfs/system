@@ -91,6 +91,12 @@ let
         config_dir="''${NIX_CONFIG_DIR:-$HOME/.config/system}"
         rules_file="$config_dir/modules/darwin/velja/rules.toml"
 
+        # Temporary files get an explicit template rather than `mktemp -t
+        # prefix`, because which mktemp runs depends on the caller's PATH. From
+        # inside this repo the devenv shell puts GNU coreutils first, and GNU
+        # reads -t's argument as the template itself, demanding trailing Xs.
+        tmp="''${TMPDIR:-/tmp}"
+
         # What Velja currently holds, decoded out of the JSON strings.
         #
         # Only the one key is pulled out, because the domain also carries
@@ -99,7 +105,7 @@ let
         # no rules yet has no key at all, which is not an error here.
         live_rules() {
           local staged raw
-          staged=$(mktemp -t velja-live)
+          staged=$(mktemp "$tmp/velja-live.XXXXXX")
           defaults export "$domain" - > "$staged"
           raw=$(plutil -extract rules json -o - "$staged" 2>/dev/null || echo '[]')
           rm -f "$staged"
@@ -138,7 +144,7 @@ let
               # Everything above the first rule is prose worth keeping. Per
               # rule comments are not: they live between the tables that get
               # regenerated, and there is nowhere to put them back.
-              staged=$(mktemp -t velja-rules)
+              staged=$(mktemp "$tmp/velja-rules.XXXXXX")
               trap 'rm -f "$staged"' EXIT
               awk '/^\[\[/{exit} {print}' "$rules_file" > "$staged"
               capture_toml >> "$staged"
@@ -155,7 +161,7 @@ let
             # owns (launch count, window frames) and only the declared ones
             # move. A whole dict also types booleans correctly, which a per
             # key plutil of a bare JSON scalar does not.
-            staged=$(mktemp -t velja-domain)
+            staged=$(mktemp "$tmp/velja-domain.XXXXXX")
             trap 'rm -f "$staged"' EXIT
             declared_domain | plutil -convert xml1 -o "$staged" -
             defaults import "$domain" "$staged"
