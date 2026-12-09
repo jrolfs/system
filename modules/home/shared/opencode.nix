@@ -174,8 +174,24 @@ let
         description = "Architecture, ambiguous requirements, cross-module changes and high-risk system configuration or security work.";
       }
     ];
+
+  # The terminal half of Zed's "OpenCode Worktree" agent. Both open the
+  # worktree's last session on the background service, or start one when it
+  # has none, so whichever comes second joins the first. Sessions match on
+  # their exact directory, and Zed's is the worktree root, so this runs from
+  # the root rather than from wherever the shell happens to be.
+  worktreeSession = pkgs.writeShellApplication {
+    name = "oc";
+    runtimeInputs = [ pkgs.git ];
+    text = ''
+      root=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
+      exec ${lib.getExe pkgs.opencode} --continue "$@" "$root"
+    '';
+  };
 in
 {
+  home.packages = [ worktreeSession ];
+
   programs.opencode = {
     enable = true;
 

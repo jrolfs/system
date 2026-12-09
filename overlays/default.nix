@@ -29,8 +29,20 @@ in
   # Upstream ties tab visibility to whether tab navigation exists at all, and
   # its notification transport can't replace or dismiss earlier alerts. Keep
   # both policies in opencode.nix without poking at private TUI renderables.
+  #
+  # `opencode acp` always starts a private server, so a Zed thread and a
+  # terminal client can never share a live session. acp-shared-service.patch
+  # adds two opt-in flags and leaves the default alone. `--service` joins the
+  # background service the terminal client uses. Closing a thread there then
+  # no longer interrupts the session, because the running turn may be the
+  # terminal's. `--continue` answers a new session request with the
+  # directory's last session and replays its history, the same session the
+  # terminal's `--continue` picks. Drop the patch if upstream adds either.
   opencode = super.opencode.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./opencode/client-ui.patch ];
+    patches = (old.patches or [ ]) ++ [
+      ./opencode/client-ui.patch
+      ./opencode/acp-shared-service.patch
+    ];
     postPatch = (old.postPatch or "") + ''
       cp ${./opencode/kitty-notification.ts} packages/tui/src/kitty-notification.ts
     '';

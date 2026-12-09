@@ -203,6 +203,11 @@
       "command": "/run/current-system/sw/bin/opencode",
       "args": ["acp"]
     },
+    "OpenCode Worktree": {
+      "type": "custom",
+      "command": "/run/current-system/sw/bin/opencode",
+      "args": ["acp", "--service", "--continue"]
+    },
     "claude-acp": {
       "default_config_options": {
         "effort": "xhigh",
