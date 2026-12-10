@@ -281,7 +281,6 @@ in
       "safari-technology-preview"
       "signal"
       "slack"
-      "spotify"
       "stay"
       "superhuman"
       "tailscale-app"

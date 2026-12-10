@@ -128,7 +128,7 @@ links/             convenience symlink to /Library/LaunchDaemons
 | `sidecar.nix` | Sidecar (iPad as display) via the private SidecarCore framework |
 | `glide-developer.nix` | a second Glide copy with its own bundle identifier |
 | `kaset.nix` | source build with the native-PiP patch, or the stock cask |
-| `spicetify.nix` | Spotify theming |
+| `spicetify.nix` | Spotify itself, built and themed by spicetify-nix |
 
 ### modules/home
 
@@ -226,7 +226,7 @@ that were done once.
 
 - **`builtins.getEnv` returns `""` under pure flake evaluation.** Several
   modules carry a hardcoded path with a comment saying exactly this
-  (`icons.nix`, `spicetify.nix`, `tailscale.nix`). Deriving from
+  (`icons.nix`, `tailscale.nix`). Deriving from
   `config.system.primaryUser` is the pattern. A path that silently becomes
   `/foo` instead of `/Users/jamie/foo` fails at runtime, not at build time.
 - **A nix-darwin option being unset means nothing on its own.** It may be at

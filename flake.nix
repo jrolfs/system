@@ -5,7 +5,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
     # nixpkgs/master, for packages that need a bleeding-edge build via the
-    # `masterPkgs` overlay (e.g. spicetify-cli). Bump: nix flake update
+    # `masterPkgs` overlay (e.g. 1Password on Linux). Bump: nix flake update
     # nixpkgs-master. Replaces the old npins-based master pin.
     nixpkgs-master.url = "github:NixOS/nixpkgs";
 
@@ -56,6 +56,18 @@
       inputs.home-manager.follows = "home-manager";
     };
 
+    # Spotify with spicetify applied at build time, installed by the nix-darwin
+    # module in modules/darwin/spicetify.nix. The theme is not one spicetify-nix
+    # packages, so it comes in as a plain source tree.
+    spicetify-nix = {
+      url = "github:Gerg-L/spicetify-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    spicetify-gruvbox-material = {
+      url = "github:whiterqbbit/spicetify-gruvbox-material";
+      flake = false;
+    };
+
     # Bootstrap repo — provisions a new machine, and provides the `bootstrap`
     # CLI whose `secrets` subcommands read the committed `op://` manifest. A
     # real flake (not `flake = false`) because we consume its
@@ -97,10 +109,6 @@
     };
     tridactyl-gruvbox-material = {
       url = "github:jrolfs/gruvbox-material-tridactyl";
-      flake = false;
-    };
-    spicetify-gruvbox-material = {
-      url = "github:whiterqbbit/spicetify-gruvbox-material";
       flake = false;
     };
     zinit = {

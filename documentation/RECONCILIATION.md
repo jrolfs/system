@@ -68,6 +68,8 @@ SECRETS.md), so it was not content-diffed.
   `[Backup] version = 1.2.99...` stanza (machine-local state). Not applied; the
   flake copy is a seed and the live dir is an out-of-store symlink anyway.
   Decide whether the seed should ever carry a Backup stanza (probably not).
+  Moot since 2026-12-09: spicetify-nix writes the config at build time, and
+  the tracked copy is gone.
 - **`.zshrc`**: castle copy is *behind* (still sources zinit from the homeshick
   path, lacks launchctl-completion). Nothing to take; flagged only because its
   mtime is newer, which makes it look drifted at a glance.
@@ -132,7 +134,8 @@ of these are already known there. Grouped by disposition:
 
 **Live, need a home in the flake**: `.claude/keybindings.json`,
 `.claude/bin/claude-zed-threads`, `.cargo/config.toml`, `.pip/pip.conf`,
-`.config/kitty/themes/` (see decision above), `.local/share/spicetify`,
+`.config/kitty/themes/` (see decision above), `.local/share/spicetify`
+(moot, see the spicetify item above),
 `.local/share/kitty/.gitkeep` (dir creation, trivially an activation mkdir).
 
 **Deliberately elsewhere**: `Documents/Obsidian/Brain/.obsidian/themes/`

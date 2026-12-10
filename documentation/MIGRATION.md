@@ -69,7 +69,7 @@ MIGRATION.md
 ## Key conventions / gotchas
 
 - **`builtins.getEnv` returns `""` under pure flake eval.** Replaced everywhere:
-  `icons.nix`/`spicetify.nix` derive `xdgDataHome` from `specialArgs.userName`;
+  `icons.nix` derives `xdgDataHome` from `specialArgs.userName`;
   `homebrew.nix` uses a per-host `excludeByHost` attrset keyed on `hostname`.
 - **`builtins.currentTime` is unavailable under pure flake eval** (channels
   allowed it). `overlays/pin.nix` dropped its `day`-bucket; the cache-probe
@@ -210,7 +210,7 @@ MIGRATION.md
   (aarch64-darwin lags). Prints live cache status each rebuild so you know when
   the pin is safe to remove.
 - **`masterPkgs`** — `inputs.nixpkgs-master` provides bleeding-edge builds
-  (e.g. `spicetify-cli`). Bump with `nix flake update nixpkgs-master`.
+  (e.g. `_1password-gui` on Linux). Bump with `nix flake update nixpkgs-master`.
 - **`zshcs`** (Zsh LSP) — built by the overlay from `inputs.zshcs`
   (`flake = false`). Was previously pinned via npins; **npins was dropped** —
   everything is flake-managed now.
