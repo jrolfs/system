@@ -54,9 +54,6 @@
     pkgs.nightlight
     pkgs.terminal-notifier
 
-    # Theming — driven by ./spicetify.nix, which is darwin-only.
-    pkgs.spicetify-cli
-
     # GUI pinentry. The shared list carries the curses one, which is what
     # actually answers over SSH.
     pkgs.pinentry_mac

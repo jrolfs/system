@@ -3,8 +3,8 @@
 # What home-manager does when an unmanaged file is sitting where one of its
 # links belongs. Without this, activation aborts the whole switch — which is
 # exactly what happens on a fresh machine, since bootstrap links the private
-# homeshick castle before the first switch and apps like spicetify regenerate
-# their config dirs on first launch.
+# homeshick castle before the first switch and apps regenerate their config
+# dirs on first launch.
 #
 # `backupFileExtension` would leave a trail of `.hm-backup` files scattered
 # through $HOME. This collects them into one tree instead, mirroring their

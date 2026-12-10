@@ -97,10 +97,6 @@ export ANTHROPIC_MODEL=$ANTHROPIC_DEFAULT_OPUS_MODEL
 # Git wouldn't timeout so much and would like to fix that)
 export STARSHIP_LOG=error
 
-# Spicetify (install directory isn't currently
-# configurable but I put it in XDG manually)
-export SPICETIFY_INSTALL="${XDG_DATA_HOME}/spicetify"
-
 # Ensure that a non-login, non-interactive shell has a defined environment.
 if [[ "$SHLVL" -eq 1 && ! -o LOGIN && -s "${ZDOTDIR:-$HOME}/.zprofile" ]]; then
   source "${ZDOTDIR:-$HOME}/.zprofile"

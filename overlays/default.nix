@@ -24,8 +24,6 @@ let
 in
 
 {
-  spicetify-cli = masterPkgs.spicetify-cli;
-
   # Upstream ties tab visibility to whether tab navigation exists at all, and
   # its notification transport can't replace or dismiss earlier alerts. Keep
   # both policies in opencode.nix without poking at private TUI renderables.
