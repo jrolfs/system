@@ -23,18 +23,14 @@
 # `capture --write` regenerates everything below this header, so this block
 # survives and comments written between the rules do not. Reasoning for a rule
 # goes here, where it will outlive the next capture:
-#
-#   Meter / Dashboard
-#     Meter runs the office network. Its dashboard is a work tool, so it opens
-#     in the developer build rather than in daily Glide.
 
 [[rules]]
 id = "AA70316F-1781-4342-96A8-D750D0BE7755"
 openTarget = "browser:app.glide-browser.glide.developer"
-title = "Meter / Dashboard"
+title = "Meter / Dashboard / Local"
 
 [[rules.matchers]]
-fixture = "https://dashboard.meter.website:8556/"
+fixture = "https://dashboard.meter.website:1234/"
 id = "F9D6BE8F-95F1-4ED6-896D-52759B0B7270"
 kind = "hostSuffix"
 pattern = "dashboard.meter.website"
@@ -52,11 +48,11 @@ pattern = "localhost"
 
 [[rules]]
 id = "845D6F10-6959-4F5C-9D32-C9B2EC82289D"
-openTarget = "defaultBrowser"
+openTarget = "browser:app.glide-browser.glide.developer"
 title = "Meter / Vercel / Previews"
 
 [[rules.matchers]]
-fixture = "dashboard-git-greg-dash-10628-heatmap-stroke-and-light-fill.preview.meter.dev/org/meter/home"
+fixture = "some-feature.preview.meter.dev/org/meter/home"
 id = "7C54B90E-4F44-4A4D-854E-510C2110B2D2"
 kind = "hostSuffix"
 pattern = "preview.meter.dev"
