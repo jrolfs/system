@@ -1,0 +1,22 @@
+
+=== 2026-12-11T09:52:21.191Z  audit run audit/adrian/spotify/2026-12-09-remove-spicetify-state.ts  (node v26.13.1, 263ec371)
+dry run, pass --apply to make changes on adrian
+would remove: /Users/jamie/.config/spicetify (0 entries, 0.0 MB)
+would remove: /Users/jamie/.local/share/spicetify (1 entries, 154.1 MB)
+would remove: /Users/jamie/.local/state/spicetify (1225 entries, 105.0 MB)
+=== exit 0
+
+=== 2026-12-11T09:53:57.095Z  audit run audit/adrian/spotify/2026-12-09-remove-spicetify-state.ts --apply  (node v26.13.1, 263ec371)
+applying on adrian
+removing: /Users/jamie/.config/spicetify (0 entries, 0.0 MB)
+removing: /Users/jamie/.local/share/spicetify (1 entries, 154.1 MB)
+removing: /Users/jamie/.local/state/spicetify (1225 entries, 105.0 MB)
+=== exit 0
+
+=== 2026-12-11T09:54:00.320Z  audit run audit/adrian/spotify/2026-12-09-remove-spicetify-state.ts  (node v26.13.1, 263ec371)
+dry run, pass --apply to make changes on adrian
+absent: /Users/jamie/.config/spicetify
+absent: /Users/jamie/.local/share/spicetify
+absent: /Users/jamie/.local/state/spicetify
+nothing left to remove
+=== exit 0
