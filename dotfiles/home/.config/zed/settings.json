@@ -204,6 +204,9 @@
       "args": ["acp"]
     },
     "OpenCode Worktree": {
+      "default_config_options": {
+        "effort": "xhigh"
+      },
       "type": "custom",
       "command": "/run/current-system/sw/bin/opencode",
       "args": ["acp", "--service", "--continue"]
