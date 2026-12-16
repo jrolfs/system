@@ -106,6 +106,18 @@ let
       # Moom re-reads this per grid operation, so no restart or nudge is needed.
       defaults write com.manytricks.Moom "Grid Spacing: Gap" -int "$moom_gap" 2>/dev/null
 
+      hammerspoon_ready() {
+        local pid label
+
+        pid=$(pgrep -x Hammerspoon | head -1)
+        [[ -n "$pid" ]] || return 1
+
+        label=$(launchctl list | awk -v pid="$pid" '$1 == pid { print $3; exit }')
+        [[ -n "$label" ]] || return 1
+
+        launchctl print "gui/$(id -u)/$label" 2>/dev/null | grep -qF '"Hammerspoon" = {'
+      }
+
       set_zoom() {
         local app="$1" level="$2" direction="Zoom Out" steps
 
@@ -114,12 +126,20 @@ let
 
         [[ -x "$hs" ]] || return 0
 
-        # Without -A the CLI answers a missing Hammerspoon with a modal "would
-        # you like to launch it" dialog, and Stay fires this at login, before
-        # the LaunchAgent has it up. -A is no better: it would launch a second
-        # copy alongside the one launchd is starting. Nothing is open to zoom
-        # at that point anyway.
-        pgrep -xq Hammerspoon || return 0
+        # Without -A the CLI answers an unreachable Hammerspoon with a modal
+        # "would you like to launch it" dialog, and Stay fires this at login,
+        # while launchd is still bringing Hammerspoon up. -A only swaps the
+        # dialog for the CLI launching Hammerspoon itself, on top of launchd
+        # already doing so. Nothing is open to zoom at that point anyway.
+        #
+        # A running process is not enough. The CLI reaches Hammerspoon through
+        # a message port that hs.ipc opens once the config loads, and the first
+        # launch after a cask upgrade spends seconds in a Gatekeeper scan before
+        # it gets there. The port is a dynamic endpoint on Hammerspoon's launchd
+        # job, which can be looked for without the CLI. The job is found by PID
+        # because a Hammerspoon launched by hand runs under an application.*
+        # label rather than the LaunchAgent's.
+        hammerspoon_ready || return 0
 
         # Delay between presses because Chromium debounces zoom changes; without
         # it a run of steps collapses into fewer than were asked for.
