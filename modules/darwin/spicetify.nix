@@ -70,8 +70,22 @@ in
       #
       # Ad-hoc code is identified by its hash, so macOS may ask again after a
       # rebuild for anything it had granted Spotify.
+      #
+      # The custom icon goes in before signing. icons.nix stamps the same
+      # icons/assets file onto apps in /Applications as an Icon\r file, which
+      # can't work here: the file breaks the signature the way spicetify's patch
+      # did, and nix-darwin's rsync deletes it from /Applications/Nix Apps on
+      # every switch. Assets.car holds nothing but Spotify's layered icon, and
+      # the Dock and switcher read a running app's icon from the catalog ahead
+      # of Info.plist, so the catalog goes and CFBundleIconName with it. That
+      # leaves AppIcon.icns as the one icon every path reads.
       postFixup = ''
         app="$out/Applications/Spotify.app"
+
+        cp ${../../icons/assets/Spotify.icns} "$app/Contents/Resources/AppIcon.icns"
+        rm "$app/Contents/Resources/Assets.car"
+        ${pkgs.xcbuild}/bin/PlistBuddy -c 'Delete :CFBundleIconName' "$app/Contents/Info.plist"
+
         for helper in "$app"/Contents/Frameworks/*.app; do
           ${lib.getExe pkgs.rcodesign} sign --entitlements-xml-file ${entitlements} "$helper"
         done
