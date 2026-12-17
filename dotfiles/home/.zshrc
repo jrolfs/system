@@ -60,7 +60,12 @@ zinit ice has'zoxide'; zinit light ajeetdsouza/zoxide
 zinit ice nocd atload'eval "$(direnv hook zsh)"'
 zinit light zdharma-continuum/null
 
-zinit ice nocd atload'eval "$(devenv hook zsh)"'
+# --no-reload keeps devenv out from between zsh and kitty. Without it, devenv
+# runs the shell in its own terminal emulator, for its status line and hot
+# reload, and repaints kitty from that. Anything kitty does to the screen by
+# itself then puts the two out of step: Ctrl+L's `clear_terminal scroll` left
+# the old prompt behind and the new one at the bottom.
+zinit ice nocd atload'eval "$(devenv hook zsh -- --no-reload)"'
 zinit light zdharma-continuum/null
 
 # direnv and devenv's own hook can both activate a devenv project, and devenv's
@@ -114,9 +119,10 @@ __devenv_owns_pwd() {
 functions[__direnv_hook_export]=$functions[_direnv_hook]
 _direnv_hook() {
   local exit_status=$?
-  # An environment devenv set up itself, like the shell its hook starts. devenv
-  # resets PATH at every prompt there, so loading the .envrc as well would only
-  # fight it. This is the same rule devenv's hook follows for DEVENV_ROOT.
+  # An environment devenv set up itself, like the shell its hook starts, which
+  # loading the .envrc would only activate a second time. This is the same rule
+  # devenv's hook follows for DEVENV_ROOT. A hook-started shell also exits as
+  # soon as it leaves the project, so direnv waits for the parent shell there.
   [[ -n $DEVENV_ROOT && -z $DIRENV_DIR ]] && return $exit_status
   if __devenv_owns_pwd; then
     # Unload what direnv loaded for the last directory by exporting from one
