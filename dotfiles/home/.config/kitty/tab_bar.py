@@ -95,6 +95,10 @@ def draw_tab(
     extra_data: ExtraData,
 ) -> int:
     tab = as_ssh_tab(tab)
+    # Kitty sets the cursor background from the original tab before calling
+    # this, and draw_tab_with_powerline fills the tab from the cursor rather
+    # than from tab.active_bg, so the override only takes effect if reapplied.
+    screen.cursor.bg = as_rgb(draw_data.tab_bg(tab))
     # Each powerline slant is filled with the next tab's background, so that
     # tab needs the same treatment or the edge into an active ssh tab stays pink.
     # ExtraData is a plain class rather than a dataclass, so copy it by hand.
