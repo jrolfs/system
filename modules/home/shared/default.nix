@@ -224,6 +224,7 @@ in
     # direnv/lib/hm-nix-direnv.sh into this same tree, and a single symlink
     # for the directory would collide with it.
     "direnv/direnv.toml".source = "${dotfiles}/.config/direnv/direnv.toml";
+    "devenv/config.yaml".source = "${dotfiles}/.config/devenv/config.yaml";
     # Not a bare link to the dotfiles tree, because themes/current.conf is a
     # *relative* symlink to gruvbox-material/colors/gruvbox-material-dark-soft.conf
     # and the gruvbox-material directory it points into was a submodule of the

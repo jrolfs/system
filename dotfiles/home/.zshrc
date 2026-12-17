@@ -60,9 +60,79 @@ zinit ice has'zoxide'; zinit light ajeetdsouza/zoxide
 zinit ice nocd atload'eval "$(direnv hook zsh)"'
 zinit light zdharma-continuum/null
 
-# Sticking with direnv for now
 zinit ice nocd atload'eval "$(devenv hook zsh)"'
 zinit light zdharma-continuum/null
+
+# direnv and devenv's own hook can both activate a devenv project, and devenv's
+# trust picks which one does, per project: `devenv allow` hands the interactive
+# shell to devenv, `devenv revoke` gives it back to direnv. The .envrc stays
+# allowed either way, because editors, OpenCode and worktrunk only speak direnv.
+#
+# Left alone, direnv always wins. Its chpwd hook loads the .envrc before
+# devenv's precmd hook runs, and devenv stands down wherever DEVENV_ROOT is
+# already set.
+zmodload -F zsh/stat b:zstat
+
+typeset -g __devenv_trust_db=${DEVENV_HOME:-$XDG_DATA_HOME/devenv}/allowed
+typeset -gA __devenv_owner_cache
+
+# Whether `devenv hook-should-activate` could find anything here: a devenv.nix
+# in this directory or above, or a directory bound with `devenv allow --from`,
+# which has no devenv.nix of its own.
+__devenv_possible() {
+  local directory=$PWD
+  until [[ $directory == / ]]; do
+    [[ -f $directory/devenv.nix ]] && return 0
+    directory=${directory:h}
+  done
+  [[ -s $__devenv_trust_db && $(<$__devenv_trust_db) == *'"from"'* ]]
+}
+
+# devenv's hook runs `devenv hook-should-activate` at every prompt, and starting
+# devenv takes about 50ms here, so every prompt in every directory paid for it.
+# Where there can't be a project the answer is a silent exit 0, so give it
+# without starting devenv.
+devenv() {
+  if [[ $1 == hook-should-activate ]] && ! __devenv_possible; then
+    return 0
+  fi
+  command devenv "$@"
+}
+
+# Whether devenv's hook will activate $PWD. Cached per directory until the trust
+# database changes, because direnv's hook asks at every prompt as well.
+__devenv_owns_pwd() {
+  __devenv_possible || return 1
+  local -A trust
+  zstat -H trust -- $__devenv_trust_db 2>/dev/null || return 1
+  local key="$PWD:$trust[mtime]:$trust[size]"
+  (( $+__devenv_owner_cache[$key] )) ||
+    __devenv_owner_cache[$key]=$(command devenv hook-should-activate 2>/dev/null)
+  [[ -n $__devenv_owner_cache[$key] ]]
+}
+
+functions[__direnv_hook_export]=$functions[_direnv_hook]
+_direnv_hook() {
+  local exit_status=$?
+  # An environment devenv set up itself, like the shell its hook starts. devenv
+  # resets PATH at every prompt there, so loading the .envrc as well would only
+  # fight it. This is the same rule devenv's hook follows for DEVENV_ROOT.
+  [[ -n $DEVENV_ROOT && -z $DIRENV_DIR ]] && return $exit_status
+  if __devenv_owns_pwd; then
+    # Unload what direnv loaded for the last directory by exporting from one
+    # with no .envrc. Left loaded, its DEVENV_ROOT would make devenv's hook
+    # stand down, or its shell would inherit the other project's environment.
+    [[ -n $DIRENV_DIR ]] && eval "$(cd / && command direnv export zsh)"
+    return $exit_status
+  fi
+  __direnv_hook_export
+  return $exit_status
+}
+
+# devenv's hook puts itself first. Running direnv's first instead means
+# `devenv allow` in a directory direnv has loaded unloads it and starts devenv's
+# shell at the same prompt, rather than one Enter later.
+precmd_functions=(_direnv_hook ${precmd_functions:#_direnv_hook})
 
 zinit ice nocd atload'eval "$(command wt config shell init zsh)"' if'command -v wt >/dev/null 2>&1'
 zinit light zdharma-continuum/null

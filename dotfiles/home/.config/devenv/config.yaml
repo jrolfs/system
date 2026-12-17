@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://devenv.sh/devenv.user.schema.json
+#
+# Read by every devenv command, for every project. `devenv user-config validate`
+# checks it.
+version: 1
+
+shell:
+  # starship pads the first line of its prompt to the terminal width, so a
+  # `(devenv) ` prefix in front of it wraps the line. The status line devenv
+  # draws under its shell already says where you are.
+  prompt_prefix: false
