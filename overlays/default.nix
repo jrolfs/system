@@ -228,7 +228,18 @@ in
   # server, which whichever client starts it first would have to carry. The
   # opt-in fallback-on-ask lets Jev's uncertainty reach the following LLM
   # reviewer instead of immediately prompting, without changing explicit
-  # denials or pipelines that don't opt in. Tests cover these boundaries.
+  # denials or pipelines that don't opt in.
+  #
+  # compaction-summary is for compacted sessions. opencode hands plugins the
+  # context from the latest compaction on, and the reviewer read only user
+  # messages and tool calls from it, never the summary that stands in for
+  # everything earlier. So an action the user had asked for before a
+  # compaction looked unrequested. A compaction mid-task left no user message
+  # at all, so every action prompted without a review until the user next
+  # spoke. The patch passes the summary along, labelled as agent-written, and
+  # tells the reviewer that requests it attributes to the user count but its
+  # own plans don't. It also trims the transcript from its oldest entries
+  # rather than cutting the newest off its end. Tests cover these boundaries.
   #
   # Dependencies follow claude-helpers below: a fixed-output derivation from
   # the plugin's bun.lock, one hash per system. It writes
@@ -251,6 +262,7 @@ in
           ./opencode-auto-mode/partial-context-and-shell-review.patch
           ./opencode-auto-mode/api-key-file.patch
           ./opencode-auto-mode/fallback-on-ask.patch
+          ./opencode-auto-mode/compaction-summary.patch
         ];
       };
 

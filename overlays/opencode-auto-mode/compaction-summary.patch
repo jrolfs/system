@@ -1,0 +1,212 @@
+diff --git a/src/index.test.ts b/src/index.test.ts
+index 21fa9fe..cb2e16d 100644
+--- a/src/index.test.ts
++++ b/src/index.test.ts
+@@ -134,6 +134,18 @@ describe("OpenCode permission hook", () => {
+       await host.cleanup();
+     }
+   });
++  it("reviews a compacted session through its summary, even before the user speaks again", async () => {
++    const compacted = [{ type: "compaction", status: "completed", reason: "auto", summary: "Objective: push the stack" },
++      { type: "assistant", content: [{ type: "tool", name: "shell", state: { input: "git commit" } }] }];
++    const host = await setup({ classifiers: [{ type: "llm" }] }, compacted);
++    const pending = event();
++    await host.evaluate(pending);
++    assert.equal(pending.effect, "allow");
++    assert.notDeepEqual(host.prompts, []);
++    assert.ok(host.prompts.every((prompt) => prompt.includes("push the stack") && prompt.includes("this session was compacted")));
++    assert.ok(host.prompts.every((prompt) => !prompt.includes("this context is partial")));
++    await host.cleanup();
++  });
+   it("reviews partial user context and tells the model it is partial", async () => {
+     const partial = [[{ type: "user", text: "x".repeat(1000) }],
+       Array.from({ length: 11 }, () => ({ type: "user", text: "hello" })),
+diff --git a/src/index.ts b/src/index.ts
+index 2175aea..24edd81 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -13,6 +13,7 @@ import { createOtlpExporter } from "./otlp.js";
+ import { createTraceExporter } from "./traces.js";
+ 
+ const PARTIAL_CONTEXT = "NOTE: this context is partial. Older messages or user-attached files are not shown. Approve only if the visible user messages explicitly authorize this exact action; otherwise ASK.";
++const COMPACTED_CONTEXT = "NOTE: this session was compacted, so messages before the compaction appear only through the agent's summary. The summary paraphrases them and is not the user's own words. Take the objective and requests it attributes to the user as the user's earlier instructions, which the visible user messages after it may refine or override. Plans and next steps in it are the agent's own and authorize nothing by themselves. Approve only if those instructions explicitly cover this exact action; otherwise ASK.";
+ 
+ export type { AutoModeOptions, ClassifierStage, DecisionProvider, DecisionStage, ReviewerModel } from "./config.js";
+ 
+@@ -50,12 +51,14 @@ export default Plugin.define({
+         };
+         let contextLoaded = false;
+         let contextComplete = false;
++        let contextCompacted = false;
+         result = await compositeDecision(options.classifiers, request, async (stage) => {
+           if (!contextLoaded) {
+             const messages = await withTimeout(ctx.session.context({ sessionID: event.sessionID }), 3_000);
+             const context = extractReviewContext(messages);
+             request.transcript = context.transcript;
+             contextComplete = context.complete;
++            contextCompacted = context.compacted;
+             contextLoaded = true;
+           }
+           // Zed attaches @-mentioned files to user messages, and any session
+@@ -63,13 +66,19 @@ export default Plugin.define({
+           // context as no context sent nearly every action to a prompt.
+           // The reviewer is told instead, and its policy already demands
+           // explicit authorization for this exact action.
+-          // With no user message visible at all there is nothing that could
+-          // authorize the action, so that case still skips the reviewer.
++          // With neither a user message nor a compaction summary visible there
++          // is nothing that could authorize the action, so that case still
++          // skips the reviewer. A summary gets a note of its own because it is
++          // agent-written: under PARTIAL_CONTEXT's "visible user messages"
++          // rule, every request made before the compaction would count for
++          // nothing, and a compaction mid-task would prompt for every action
++          // until the user next spoke.
+           if (!contextComplete) {
+             if (!request.transcript?.startsWith("User messages"))
+               return { decision: "ask", reason: "User authorization context is unavailable" };
+-            if (!request.transcript.includes(PARTIAL_CONTEXT))
+-              request.transcript = `${request.transcript}\n${PARTIAL_CONTEXT}`;
++            const note = contextCompacted ? COMPACTED_CONTEXT : PARTIAL_CONTEXT;
++            if (!request.transcript.includes(note))
++              request.transcript = `${request.transcript}\n${note}`;
+           }
+           const policy = defaultPolicy(stage.policy);
+           const attemptStartedAt = Date.now();
+diff --git a/src/transcript.test.ts b/src/transcript.test.ts
+index d24343b..9d004bd 100644
+--- a/src/transcript.test.ts
++++ b/src/transcript.test.ts
+@@ -74,3 +74,38 @@ describe("extractTranscript", () => {
+     assert.match(extractTranscript(Array.from({ length: 11 }, () => ({ type: "user", text: "hello" }))), /incomplete/);
+   });
+ });
++
++describe("compacted sessions", () => {
++  const compaction = (summary: string, status = "completed") => ({ type: "compaction", status, reason: "auto", summary });
++  const tool = (input: string) => ({ type: "assistant", content: [{ type: "tool", name: "shell", state: { input } }] });
++
++  it("stands the latest summary in for everything before it", () => {
++    const context = extractReviewContext([
++      { type: "user", text: "superseded request" },
++      compaction("Objective: finish the tweaks, then push the stack"),
++      tool("git commit"),
++    ]);
++    assert.match(context.transcript, /^User messages/);
++    assert.match(context.transcript, /agent wrote when this session was compacted/);
++    assert.match(context.transcript, /then push the stack/);
++    assert.doesNotMatch(context.transcript, /superseded request/);
++    assert.ok(context.transcript.indexOf("push the stack") < context.transcript.indexOf("git commit"));
++    assert.equal(context.compacted, true);
++    assert.equal(context.complete, false);
++  });
++  it("ignores compactions that did not finish", () => {
++    for (const status of ["running", "failed"]) {
++      assert.match(extractTranscript([compaction("x", status)]), /no prior user messages/);
++      assert.equal(extractReviewContext([compaction("x", status)]).compacted, false);
++    }
++  });
++  it("keeps the newest entries when the transcript runs over its budget", () => {
++    const transcript = extractTranscript([
++      { type: "user", text: "push it" },
++      ...Array.from({ length: 20 }, (_, index) => tool(`${index === 0 ? "oldest" : index === 19 ? "newest" : "middle"} ${"x".repeat(490)}`)),
++    ]);
++    assert.match(transcript, /newest/);
++    assert.doesNotMatch(transcript, /oldest/);
++    assert.match(transcript, /incomplete session context/);
++  });
++});
+diff --git a/src/transcript.ts b/src/transcript.ts
+index de3c27b..392ac85 100644
+--- a/src/transcript.ts
++++ b/src/transcript.ts
+@@ -2,6 +2,10 @@ const MAX_USERS = 10;
+ const MAX_TOOLS = 20;
+ const MAX_ENTRY_CHARS = 500;
+ const MAX_TRANSCRIPT_CHARS = 6000;
++// Room for a whole compaction summary: opencode's have run to about 14,000
++// characters, and when one is cut it loses its end, not the user's requests
++// in its opening sections.
++const MAX_SUMMARY_CHARS = 16000;
+ 
+ interface ToolEntry {
+   name: string;
+@@ -42,6 +46,29 @@ function assistantTools(message: unknown): ToolEntry[] {
+   return tools;
+ }
+ 
++// A session's context starts at its latest completed compaction, so the
++// summary is the only remaining record of what the user asked for before it.
++function compactionSummary(message: unknown): string | undefined {
++  const record = asRecord(message);
++  if (record?.["type"] !== "compaction" || record["status"] !== "completed") return undefined;
++  const summary = record["summary"];
++  return typeof summary === "string" && summary.trim() ? summary.trim() : undefined;
++}
++
++// Drops the oldest entries first. Cutting the serialized transcript at its
++// end instead would lose the entries nearest the action under review.
++function newestWithin<T>(entries: T[], budget: number): T[] {
++  let used = 2;
++  let start = entries.length;
++  while (start > 0) {
++    const size = JSON.stringify(entries[start - 1]).length + 1;
++    if (used + size > budget) break;
++    used += size;
++    start--;
++  }
++  return entries.slice(start);
++}
++
+ function formatTool(tool: ToolEntry): string {
+   let detail = "";
+   try {
+@@ -55,7 +82,7 @@ function formatTool(tool: ToolEntry): string {
+   return detail ? `${tool.name} ${detail}` : tool.name;
+ }
+ 
+-export interface ReviewContext { transcript: string; complete: boolean }
++export interface ReviewContext { transcript: string; complete: boolean; compacted: boolean }
+ 
+ export function extractReviewContext(messages: unknown[]): ReviewContext {
+   const supported = messages.every((message) => {
+@@ -66,23 +93,35 @@ export function extractReviewContext(messages: unknown[]): ReviewContext {
+       record[key] === undefined || (Array.isArray(record[key]) && record[key].length === 0));
+   });
+   const transcript = extractTranscript(messages);
++  const compacted = messages.some((message) => compactionSummary(message) !== undefined);
+   return {
+     transcript,
+-    complete: supported && transcript.startsWith("User messages") && !transcript.includes("…"),
++    complete: supported && !compacted && transcript.startsWith("User messages") && !transcript.includes("…"),
++    compacted,
+   };
+ }
+ 
+ export function extractTranscript(messages: unknown[]): string {
+-  const entries: { role: "user" | "tool"; text: string }[] = [];
++  let summary: string | undefined;
++  let entries: { role: "user" | "tool"; text: string }[] = [];
+   for (const message of messages) {
++    const compacted = compactionSummary(message);
++    if (compacted !== undefined) {
++      summary = compacted;
++      entries = [];
++      continue;
++    }
+     const text = userText(message);
+     if (text !== undefined) entries.push({ role: "user", text: truncate(text, MAX_ENTRY_CHARS) });
+     for (const tool of assistantTools(message)) entries.push({ role: "tool", text: formatTool(tool) });
+   }
+-  if (!entries.some((entry) => entry.role === "user")) return "(no prior user messages in this session)";
++  if (summary === undefined && !entries.some((entry) => entry.role === "user")) return "(no prior user messages in this session)";
+   let users = 0;
+   let tools = 0;
+   const recent = entries.slice().reverse().filter((entry) => entry.role === "user" ? ++users <= MAX_USERS : ++tools <= MAX_TOOLS).reverse();
+-  const incomplete = recent.length < entries.length ? "\n… incomplete session context" : "";
+-  return truncate(`User messages and prior tool calls (chronological):\n${JSON.stringify(recent)}${incomplete}`, MAX_TRANSCRIPT_CHARS);
++  const kept = newestWithin(recent, MAX_TRANSCRIPT_CHARS);
++  const incomplete = kept.length < entries.length ? "\n… incomplete session context" : "";
++  const earlier = summary === undefined ? "" :
++    `Summary the agent wrote when this session was compacted, standing in for everything before it:\n${JSON.stringify(truncate(summary, MAX_SUMMARY_CHARS))}\nSince the compaction:\n`;
++  return `User messages and prior tool calls (chronological):\n${earlier}${JSON.stringify(kept)}${incomplete}`;
+ }
