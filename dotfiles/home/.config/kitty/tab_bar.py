@@ -1,3 +1,4 @@
+import copy
 import os
 import re
 
@@ -101,12 +102,9 @@ def draw_tab(
     screen.cursor.bg = as_rgb(draw_data.tab_bg(tab))
     # Each powerline slant is filled with the next tab's background, so that
     # tab needs the same treatment or the edge into an active ssh tab stays pink.
-    # ExtraData is a plain class rather than a dataclass, so copy it by hand.
-    next_extra_data = ExtraData()
-    next_extra_data.prev_tab = extra_data.prev_tab
-    next_extra_data.next_tab = extra_data.next_tab and as_ssh_tab(extra_data.next_tab)
-    next_extra_data.for_layout = extra_data.for_layout
-    extra_data = next_extra_data
+    # Kitty passes the same ExtraData to every tab, so change a copy of it.
+    extra_data = copy.copy(extra_data)
+    extra_data.next_tab = extra_data.next_tab and as_ssh_tab(extra_data.next_tab)
 
     end = draw_tab_with_powerline(
         draw_data,
