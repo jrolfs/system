@@ -1,8 +1,5 @@
 setopt extendedglob
 
-mkdir -p $ZSH_EXTRA_COMPLETIONS
-source $XDG_CONFIG_HOME/zsh/starship.zsh
-
 # Secrets/tokens (from the `private` repo). Sourced here rather than left to the
 # `init/*.zsh` glob in `.zshrc` because `.zshrc` only runs for interactive
 # shells, so `zsh --login -c '...'` (kitty session panes, editor agent servers)
@@ -32,13 +29,6 @@ fi
 
 # Ensure path arrays do not contain duplicates.
 typeset -gU cdpath fpath mailpath path
-
-# ZSH function search path
-fpath+=(
-  ${HOMEBREW_PREFIX:-/opt/homebrew}/share/zsh/site-functions
-  $XDG_CONFIG_HOME/zsh/themes
-  $ZSH_EXTRA_COMPLETIONS
-)
 
 # Executable search path
 path=(

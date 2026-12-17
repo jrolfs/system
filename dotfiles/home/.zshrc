@@ -1,5 +1,22 @@
 # zmodload zsh/zprof
 
+# The prompt and completion paths are set here rather than in .zprofile
+# because a nested interactive zsh never reads .zprofile and inherits only
+# exported variables, and neither of these is one. devenv's shell hook starts
+# such a shell on every entry into a project, which came up with prezto's
+# fallback prompt and no Homebrew or extra completions. Both have to precede
+# prezto: starship.zsh picks prezto's prompt theme, and the theme lives in
+# zsh/themes.
+mkdir -p $ZSH_EXTRA_COMPLETIONS
+source $XDG_CONFIG_HOME/zsh/starship.zsh
+
+typeset -gU fpath
+fpath+=(
+  ${HOMEBREW_PREFIX:-/opt/homebrew}/share/zsh/site-functions
+  $XDG_CONFIG_HOME/zsh/themes
+  $ZSH_EXTRA_COMPLETIONS
+)
+
 preztorc="${XDG_CONFIG_HOME}/zsh/prezto.zsh"
 platformrc="${HOME}/.zshrc.$(uname | tr '[:upper:]' '[:lower:]')"
 
