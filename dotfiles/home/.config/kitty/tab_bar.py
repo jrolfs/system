@@ -124,6 +124,11 @@ def draw_tab(
         cells_available = screen.columns - end
 
         if cells_available >= label_len:
+            # Kitty truncates a title by drawing all of it and writing the
+            # ellipsis over it, then erases the overflow from the cursor after
+            # the last tab. Moving the cursor to the right edge first would
+            # leave that overflow showing, so erase it here instead.
+            screen.erase_in_line(0, False)
             # Draw right-aligned session indicator
             padding = cells_available - label_len
             screen.cursor.x = end + padding
