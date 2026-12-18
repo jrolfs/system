@@ -4,3 +4,14 @@ dry run, pass --apply to make changes on adrian
 would remove: shell `direnv *` in api, saved 2026-12-14T22:49:38.414Z (psv_276bf4d6e003lWkOSdkiil1oaH)
 would remove: shell `direnv *` in frontends, saved 2026-12-17T15:44:18.888Z (psv_284acfbc80042WfGk4oTTMmtLm)
 === exit 0
+
+=== 2026-12-18T08:40:11.595Z  audit run audit/adrian/opencode/2026-12-18-drop-direnv-always-allow.ts --apply  (node v26.13.1, b6319da3)
+applying on adrian
+removing: shell `direnv *` in api, saved 2026-12-14T22:49:38.414Z (psv_276bf4d6e003lWkOSdkiil1oaH)
+removing: shell `direnv *` in frontends, saved 2026-12-17T15:44:18.888Z (psv_284acfbc80042WfGk4oTTMmtLm)
+=== exit 0
+
+=== 2026-12-18T08:40:12.210Z  audit run audit/adrian/opencode/2026-12-18-drop-direnv-always-allow.ts  (node v26.13.1, b6319da3)
+dry run, pass --apply to make changes on adrian
+no shell rules saved as `direnv *`
+=== exit 0
