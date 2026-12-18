@@ -16,10 +16,18 @@
 # Keys come from the files secrets.nix writes, through opencode's own
 # `{file:…}` substitution, so a key reaches opencode and nothing else. A
 # provider is listed only on hosts whose manifest entries give it a key file,
-# because a `{file:…}` naming a missing file makes opencode reject its whole
-# config. Foundry OpenAI is on every host. Foundry Anthropic has its own
-# manifest entries, on adrian only, which keeps Claude Code's Foundry wrapper
-# (claude-accounts.nix) off ala and irulan.
+# so no host offers a provider it could never use. Foundry OpenAI is on every
+# host. Foundry Anthropic has its own manifest entries, on adrian only, which
+# keeps Claude Code's Foundry wrapper (claude-accounts.nix) off ala and irulan.
+#
+# A manifest entry doesn't guarantee the file. secrets.nix only warns when it
+# can't read a secret from 1Password, so a switch can finish with the file
+# still missing. A `{file:…}` naming a missing file doesn't stop opencode
+# either. It becomes an empty string, with a warning in opencode.log, so a
+# Foundry provider missing its resource file is still listed and fails when
+# used, with `ENOTFOUND .services.ai.azure.com`. The background service
+# outlives its clients and doesn't watch ~/.config/api-keys, so once a missing
+# file is written, `/reload` picks it up.
 #
 # TODO: work through what we built for Claude Code across machines, once this
 # has settled, and decide what each needs here.

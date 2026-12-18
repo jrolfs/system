@@ -17,10 +17,12 @@
 # OAuth tokens are not part of any of this. Claude Code caches them per
 # machine after a one-time `/mcp` login, which is where they belong.
 #
-# opencode takes the same servers through opencode.nix. Zed has an integration
-# too, and it's off for now rather than forgotten. home-manager would generate
-# Zed's settings.json, which is an out-of-store link because Zed writes it
-# back, so turning it on means handing that file over first.
+# opencode takes the same servers through opencode.nix, plus Google's Workspace
+# servers, which programs.mcp can't express and are declared for it below. Zed
+# has an integration too, and it's off for now rather than forgotten.
+# home-manager would generate Zed's settings.json, which is an out-of-store
+# link because Zed writes it back, so turning it on means handing that file
+# over first.
 
 let
   # GitHub's hosted server, api.githubcopilot.com/mcp, has no dynamic client
@@ -35,6 +37,45 @@ let
     export GITHUB_PERSONAL_ACCESS_TOKEN
     exec ${lib.getExe pkgs.github-mcp-server} stdio
   '';
+
+  files = config.secrets.files;
+
+  # Google's Workspace servers are first-party and remote, but
+  # accounts.google.com offers neither dynamic client registration nor client
+  # metadata documents, so signing in to them takes an OAuth client made by
+  # hand: a Desktop app client with "Use this client for an AI-powered agent"
+  # ticked, in a Google Cloud project with each product's API and MCP API
+  # enabled. Desktop rather than Web because it accepts a loopback redirect on
+  # any port without registering one, and gets a refresh token without asking
+  # for offline access, so a sign-in outlasts the hour. A local server calling
+  # the REST APIs, the way GitHub is handled above, isn't an option for long:
+  # Google requires agents to come through these servers or its own CLI from
+  # February 2027.
+  #
+  # The client's ID and secret are files secrets.nix writes, so the servers
+  # appear only on hosts whose bootstrap manifest has both entries.
+  google = files ? google-workspace-mcp-client-id && files ? google-workspace-mcp-client-secret;
+
+  # The scopes Google lists for each server. Drive reads everything and writes
+  # only files the agent created. Docs can edit any document.
+  googleServers = {
+    google-drive = {
+      url = "https://drivemcp.googleapis.com/mcp/v1";
+      scopes = [
+        "drive.readonly"
+        "drive.file"
+      ];
+    };
+    google-docs = {
+      url = "https://docsmcp.googleapis.com/mcp/v1";
+      scopes = [
+        "drive.readonly"
+        "drive.file"
+        "documents.readonly"
+        "documents"
+      ];
+    };
+  };
 in
 {
   programs.mcp = {
@@ -77,4 +118,38 @@ in
   };
 
   programs.claude-code.enableMcpIntegration = true;
+
+  # Google's servers reach opencode alone, since programs.mcp can't carry a
+  # client secret to either harness. opencode reads one from its config
+  # through {file:…}. Claude Code keeps it in its credential store and takes it
+  # only from `claude mcp add --client-secret`, never from a plugin's
+  # .mcp.json, so having them there is a manual step per machine, once for
+  # each server:
+  #
+  #   MCP_CLIENT_SECRET=$(cat ~/.config/api-keys/google-workspace-mcp-client-secret) \
+  #     claude mcp add-json --scope user --client-secret google-drive "$(jq -n \
+  #       --rawfile id ~/.config/api-keys/google-workspace-mcp-client-id \
+  #       --arg scopes 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file' \
+  #       '{type: "http", url: "https://drivemcp.googleapis.com/mcp/v1", oauth: {clientId: $id, scopes: $scopes}}')"
+  #
+  # Both servers answer initialize and tools/list without a token, so they list
+  # as connected before anyone signs in and refuse every tool call until then.
+  # Sign in once per machine with `opencode mcp auth google-drive`, and again
+  # for google-docs. /mcp/v1 rather than /mcp/v1self, because opencode answers
+  # the form elicitation Google uses to confirm sensitive actions.
+  #
+  # These take opencode 2's shape, under mcp.servers, beside the per-name
+  # entries home-manager generates from programs.mcp. opencode reads both into
+  # one list.
+  programs.opencode.settings = lib.mkIf google {
+    mcp.servers = lib.mapAttrs (_: server: {
+      type = "remote";
+      inherit (server) url;
+      oauth = {
+        client_id = "{file:${files.google-workspace-mcp-client-id}}";
+        client_secret = "{file:${files.google-workspace-mcp-client-secret}}";
+        scope = lib.concatMapStringsSep " " (scope: "https://www.googleapis.com/auth/${scope}") server.scopes;
+      };
+    }) googleServers;
+  };
 }
