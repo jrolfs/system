@@ -1,0 +1,6 @@
+
+=== 2026-12-18T08:40:02.876Z  audit run audit/adrian/opencode/2026-12-18-drop-direnv-always-allow.ts  (node v26.13.1, b0ad71f5, script uncommitted)
+dry run, pass --apply to make changes on adrian
+would remove: shell `direnv *` in api, saved 2026-12-14T22:49:38.414Z (psv_276bf4d6e003lWkOSdkiil1oaH)
+would remove: shell `direnv *` in frontends, saved 2026-12-17T15:44:18.888Z (psv_284acfbc80042WfGk4oTTMmtLm)
+=== exit 0
