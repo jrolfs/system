@@ -1,4 +1,9 @@
 {
+  "git": {
+    "inline_blame": {
+      "show_commit_summary": true
+    }
+  },
   "status_bar": {
     "cursor_position_button": true,
     "show_active_file": false,
