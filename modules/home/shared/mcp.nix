@@ -94,6 +94,7 @@ in
       ramp.url = "https://mcp.ramp.com/mcp";
       sentry.url = "https://mcp.sentry.dev/mcp";
       superhuman.url = "https://mcp.mail.superhuman.com/mcp";
+      vercel.url = "https://mcp.vercel.com";
 
       # Home Assistant's mcp_server integration, whose config entry is made in
       # its UI. It has no dynamic client registration either, but it accepts a
