@@ -235,11 +235,11 @@ in
       # protocol that changes most releases, and the CLI's desktop-app
       # integration breaks whenever they drift apart.
       {
-        name = "1password@beta";
+        name = "1password";
         greedy = true;
       }
 
-      "1password-cli@beta"
+      "1password-cli"
       "acorn"
       "arq"
       "aws-vpn-client"
