@@ -136,6 +136,11 @@
     # wildcard (and rolfs.casa's, once it moves). Its own token, not Leia's
     # Traefik's, so either can be revoked alone.
     VERCEL_API_TOKEN = "op://Secrets/Vercel DNS/token";
+
+    # Foundry access for self-hosted Atuin AI instance
+    FOUNDRY_OPENAI_RESOURCE = "op://Secrets/Claude Foundry/credential";
+    FOUNDRY_OPENAI_API_KEY = "op://Secrets/Claude Foundry/resource";
+    ATUIN_AI_AUTH_TOKEN = "op://Secrets/Atuin AI/password";
   };
 
   # Home Assistant and the Matter server, moved here from Leia in phase 4 of
